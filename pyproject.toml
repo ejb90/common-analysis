@@ -1,0 +1,50 @@
+[project]
+name = "common-analysis"
+version = "0.1.0"
+description = "Labelled material histories for simulation runs"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = ["pyarrow>=22", "numpy>=2.3,<3", "pint>=0.24,<1"]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.10,<4"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "common_analysis"
+
+[dependency-groups]
+dev = [
+    "pyarrow-stubs>=20.0.0.20260819",
+    "pytest>=9,<10",
+    "pytest-cov>=7,<8",
+    "ruff>=0.14,<1",
+    "ty>=1.1,<2",
+]
+docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.8,<10", "mkdocstrings[python]>=1.0.8,<2"]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "C4", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: external data supplied locally"]
+addopts = "--strict-config --strict-markers -m 'not integration'"
+
+[tool.coverage.run]
+branch = true
+source = ["common_analysis"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+
+[tool.ruff.format]
+# MkDocs include directives inside Python fences are not Python expressions.
+exclude = ["docs/examples/runnable.md"]

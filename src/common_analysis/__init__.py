@@ -1,0 +1,48 @@
+"""Read a simulation through an injected parser or reopen a processed run."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from .model import Dataset, Field, Quantity, Run, TimeSeries, TimeSeriesQuantity
+from .processing import between, moving_average, plot, reduce_time
+from .schema import Schema, Variable
+from .storage import open_run as open
+
+__all__ = [
+    "Dataset",
+    "Field",
+    "LegacyReader",
+    "Quantity",
+    "Run",
+    "Schema",
+    "TimeSeries",
+    "TimeSeriesQuantity",
+    "Variable",
+    "between",
+    "moving_average",
+    "open",
+    "plot",
+    "read",
+    "reduce_time",
+]
+
+
+@dataclass(frozen=True)
+class LegacyReader[T]:
+    parser: Callable[[Path], T]
+    adapter: Callable[[T], Run]
+
+
+def read[T](
+    source: str | Path,
+    *,
+    reader: LegacyReader[T],
+    schema: Schema | None = None,
+    convert: bool = False,
+) -> Run:
+    """Parse the entire source before adapting it."""
+    if convert and schema is None:
+        raise ValueError("Conversion requires a schema")
+    run = reader.adapter(reader.parser(Path(source)))
+    return run if schema is None else schema.apply(run, convert=convert)

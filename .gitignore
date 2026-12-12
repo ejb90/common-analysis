@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local checks and example output
+.pytest_cache/
+.ruff_cache/
+/processed/
+
+# Documentation build
+/site/
+
+.coverage*
+
+# Original planning archive, extracted under hydro-analysis/
+/hydro-analysis-codex.zip
