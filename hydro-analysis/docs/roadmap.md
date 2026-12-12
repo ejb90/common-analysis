@@ -25,7 +25,11 @@ See the [example and verification commands](../../README.md). Coverage is synthe
 
 ## 3. Reader performance
 
-- [ ] Introduce discovery and typed batches. Push selections down, stream Parquet writes and benchmark peak memory against the baseline.
+Multi-TB inputs make peak memory a constraint. A large source can yield a small history. Measure the size of both before deciding where to stream.
+
+- [ ] Compare source-side selection and reduction with a full read. Record the size of the retained history and peak memory at each stage.
+- [ ] For histories that still exceed memory, evaluate typed batches through coordinate validation, unit conversion, Parquet writing and analysis. Check duplicate keys across batches and preserve per-material window state across ordered chunks. Define how to handle out-of-order input before processing it.
+- [ ] Evaluate discovery of available quantities and coordinates without loading all observations.
 - [ ] Verify partial reads against full reads. Test stale indexes, truncation and malformed sections. Preserve numerical parity.
 
 ## 4. Interchange and CLI
