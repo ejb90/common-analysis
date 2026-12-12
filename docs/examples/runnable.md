@@ -26,10 +26,15 @@ All operations take one selected quantity in its stored units. They never join h
 - `between(q, low, high)` returns an Arrow table in input order. Both bounds are inclusive. Nulls and non-finite values fall outside finite bounds.
 - `reduce_time(q, "mean")` accepts `min`, `mean` and `max`. Each material has its own result. A time-only series uses the key `None`. The mean weights samples equally. Groups with no finite values return `None`. Empty selections return an empty dictionary.
 - `moving_average(q, 2)` returns an Arrow table sorted by material then time. Each trailing window counts observations regardless of elapsed time. Partial windows and windows containing nulls, NaNs or infinities return null. The result uses float64 in the original units.
-- `plot(q)` marks individual samples and returns a Matplotlib axes. Install with `uv sync --locked --extra plot`. Run this snippet while the example's temporary directory is open, or use the in-memory run as below.
+- `plot(q)` marks individual samples and returns a Matplotlib axes. Run `uv run --extra plot python` and paste the following standalone example. It saves the observations in the original units.
 
 ```python
-steel = run["material_history"]["rho"].sel(material="steel")
+import common_analysis as ca
+from common_analysis import synthetic
+
+reader = ca.LegacyReader(synthetic.parse, synthetic.adapt)
+run = ca.read("unused", reader=reader)
+steel = run["material_history"]["density"].sel(material="steel")
 ax = ca.plot(steel)
 ax.figure.savefig("density.png")
 ```

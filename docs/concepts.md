@@ -1,19 +1,41 @@
 # Concepts and data contract
 
-## Runs, datasets and quantities
+## Choose a layout
 
-For time alone use `run["time_series"]`, a `TimeSeries` with unique finite float64 times. For material histories a `Run` combines scalar simulation metadata with one `Dataset`, accessed as `run["material_history"]`. The dataset groups numeric quantities on the same observed `(time, material)` keys. A `Field` supplies each quantity's units and description. A `Quantity` carries those labels, its Arrow dtype and dimensions, and a selection; `to_arrow()` returns time, material and the chosen value column.
+A `Run` pairs scalar simulation metadata with one history. Choose the layout by the keys that uniquely identify each observation.
+
+| Observations | Access | Type | Unique key |
+| --- | --- | --- | --- |
+| One row per material at each observed time | `run["material_history"]` | `Dataset` | `(time, material)` |
+| One row per observed time, such as solver step size | `run["time_series"]` | `TimeSeries` | `time` |
+
+Both layouts store each quantity in a numeric column. For example, `history["density"]` returns a view with a name, units, description, Arrow dtype and dimensions. Calling `to_arrow()` returns the coordinate columns and the selected quantity.
 
 ## Coordinates and missing data
 
-Time must be finite, non-null Arrow `float64`; material must be a nonblank Arrow string. Each pair must be unique, including signed zero. Repeated keys, such as a restart at the same time, are rejected; split segments into separate runs. Rows need not be sorted, and materials need not occur at every time. An absent row, a null value, NaN and zero are distinct. Do not manufacture rows or fill missing values without a domain-specific decision.
-
-Every quantity column must align with the exact same observed keys. Equal lengths alone do not prove this: verify source associations before building the table. Different sampling grids cannot currently be represented as separate datasets in one run; do not zip them by position. Store compatible subsets separately until the model supports them.
+- Use finite, non-null Arrow `float64` times. Positive and negative zero identify the same time. Use nonblank Arrow strings for stable material IDs.
+- Split restart segments into separate runs if keys repeat. Input rows may be shuffled. Sort explicitly for chronological output.
+- Align every quantity by its observed keys before constructing a table. Equal column lengths alone cannot establish alignment. Keep [different sampling grids](examples/structures.md#different-sampling-grids) separate.
+- Preserve absent rows, nulls, NaNs and zeros separately. If a material disappears, leave its later rows absent. A null measurement still belongs to an observed row.
 
 ## Units and metadata
 
-Units are required nonblank strings, including time units. For dimensional validation and explicit conversions, pass a [schema](examples/runnable.md) to the reader. Descriptions are text. Metadata keys are nonblank strings and values are JSON scalars (`str`, `int`, finite `float`, `bool`, or `None`); nested structures are unsupported.
+Supply a nonblank unit label for time and each quantity. A `Field` describes one quantity. An optional [schema](examples/runnable.md#how-a-reader-and-schema-work-together) validates dimensions, maps aliases and enables explicit conversion. Select in the units of the resulting history.
 
-## Execution and storage
+Run metadata uses nonblank string keys and JSON scalar values. These can be strings, integers, finite floats, booleans or `None`. Keep nested structures outside the metadata.
 
-The injected parser loads the entire input. Constructing a dataset scans its coordinate columns to validate them; reopening does so too. Quantity selections build Arrow filters and project columns when scanned. Writing materialises the complete table and stages it alongside the destination before rename. [Processing](examples/runnable.md#processing-and-plotting) is eager. Interpolation and QA export remain future work. See [files](examples/files.md) for the storage contract.
+## Memory use
+
+A multi-TB source can contain a small history. If the source format allows it, have the [reader](guides/readers.md#large-inputs) extract only the required observations. The package currently has no end-to-end streaming API.
+
+| Operation | What enters memory |
+| --- | --- |
+| `read(..., reader=...)` | The parser returns its result before the adapter runs. The parser controls how much source data it reads. |
+| Construct a history or call `open()` | All coordinate columns and the data needed to check uniqueness, even for a later narrow selection. |
+| Apply a `Schema` | The full history and any converted columns. |
+| Call `sel()` | A filter expression. This step defers the quantity scan. |
+| Call `to_arrow()` | The selected rows and projected columns as an Arrow table. |
+| Reduce, filter, smooth or plot | The selected table and working data such as sorted rows. |
+| Call `write()` | The complete table. [Forced replacement](examples/files.md#replacing-a-processed-run) also reads the staged output for validation. |
+
+Selecting after `read()` cannot reduce the original parser's memory use. A memory-mapped input can still lead to large allocations in the adapter or writer. Measure peak memory across the workflow before scaling up.

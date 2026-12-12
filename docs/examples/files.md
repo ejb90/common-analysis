@@ -14,7 +14,7 @@ Input formats are supplied by a caller's parser; `common_analysis` does not disc
 
 ## Parquet
 
-The framework uses [PyArrow’s Parquet support](https://arrow.apache.org/docs/python/parquet.html) to write and read the data file. Write and reopen a complete framework run:
+The framework uses [PyArrow’s Parquet support](https://arrow.apache.org/docs/python/parquet.html) to write and read the data file. Use a fresh destination for this example.
 
 ```python
 import common_analysis
@@ -23,26 +23,26 @@ from common_analysis import synthetic
 run = common_analysis.read(
     "unused", reader=common_analysis.LegacyReader(synthetic.parse, synthetic.adapt)
 )
-run.write("processed", format="parquet")
-restored = common_analysis.open("processed")
+run.write("parquet-example", format="parquet")
+restored = common_analysis.open("parquet-example")
 print(restored.metadata)
 print(restored["material_history"]["density"].to_arrow())
 ```
 
 The output directory contains `manifest.json`, `metadata.json` and either `material_history.parquet` or `time_series.parquet`. Version 1.0 covers plain runs. Version 1.1 adds display names and source provenance. Each embeds the manifest in the Parquet schema under `hydro.manifest`; reopening checks it against the sidecar and physical schema. Keep the directory intact. `common_analysis.open` reads this layout, not arbitrary Parquet files.
 
-To inspect the physical table directly:
+To inspect the embedded manifest without loading the observation columns, read the Parquet schema.
 
 ```python
 import pyarrow.parquet as pq
 
-table = pq.read_table("processed/material_history.parquet")
-print(table.schema.metadata[b"hydro.manifest"].decode())
+schema = pq.read_schema("parquet-example/material_history.parquet")
+print(schema.metadata[b"hydro.manifest"].decode())
 ```
 
 ## CSV
 
-Use an external parser for input. To export a selection as a flat CSV with [PyArrow’s CSV module](https://arrow.apache.org/docs/python/csv.html):
+For input, see the [CSV reader](../guides/readers.md#a-complete-csv-input-example). To export a selection from the run above, use [PyArrow’s CSV module](https://arrow.apache.org/docs/python/csv.html).
 
 ```python
 import pyarrow.csv as csv
@@ -71,7 +71,7 @@ Read code-specific Zarr data with a caller-supplied parser and adapter. The pack
 
 ## Arrow IPC
 
-Quantity selections expose Arrow tables through `to_arrow()`, which can be exported using [PyArrow’s IPC writer](https://arrow.apache.org/docs/python/ipc.html). Attach units and descriptions as schema metadata explicitly if the exported file needs them; a bare selection table does not include the framework's manifest. Arrow IPC is not a `Run.write` format.
+Quantity selections expose Arrow tables through `to_arrow()`, which can be exported using [PyArrow’s IPC writer](https://arrow.apache.org/docs/python/ipc.html). Set metadata explicitly for the exported selection. A reopened table can carry the original run manifest, which describes the full dataset. Arrow IPC is not a `Run.write` format.
 
 ## Replacing a processed run
 

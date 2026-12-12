@@ -1,28 +1,37 @@
 # Quickstart
 
-From a checkout, install Python 3.14 and [uv](https://docs.astral.sh/uv/), then run:
+## Create a synthetic run
+
+From a checkout with Python 3.14 and [uv](https://docs.astral.sh/uv/), choose a fresh destination and run these commands.
 
 ```sh
 uv sync --locked
 uv run python main.py processed
 ```
 
-Choose a fresh destination or [explicitly replace a processed run](examples/files.md#replacing-a-processed-run). The example reads fictional, shuffled data, saves it and checks the reopened selection. Steel density in chronological order is 7800, 7799 and 7797.125 kg/m³ at 0, 0.1 and 0.35 s.
+The script reads shuffled observations of steel and air, writes `processed/` and checks the reopened steel selection. It prints steel density in time order.
+
+| Time (s) | Density (kg/m³) |
+| ---: | ---: |
+| 0 | 7800 |
+| 0.1 | 7799 |
+| 0.35 | 7797.125 |
+
+For a repeat run, choose another directory or [explicitly replace the processed run](examples/files.md#replacing-a-processed-run).
+
+## Inspect the saved history
+
+Start `uv run python` from the same directory. The processed run contains everything needed to read the history.
 
 ```python
-import common_analysis
-from common_analysis import synthetic
+import common_analysis as ca
 
-reader = common_analysis.LegacyReader(parser=synthetic.parse, adapter=synthetic.adapt)
-run = common_analysis.read(
-    "unused", reader=reader
-)  # the synthetic parser ignores the path
-run.write("another-run")
-
-history = common_analysis.open("another-run")["material_history"]
-rho = history["density"].sel(material="steel", time=slice(0.1, 0.35))
-print(rho.units, rho.dtype)
-print(rho.to_arrow().sort_by("time"))
+history = ca.open("processed")["material_history"]
+density = history["density"].sel(material="steel", time=slice(0.1, 0.35))
+print(density.to_arrow().sort_by("time").to_pydict())
+print(ca.reduce_time(density, "max"))  # {'steel': 7799.0}
 ```
 
-Selections intersect and time slices include both endpoints. Results retain input order; sort explicitly when needed. `to_arrow()` executes the selected scan. Continue with [material histories](examples/histories.md) or [your own parser](guides/readers.md).
+Both endpoints are included. The maximum comes from the two selected observations. The earlier value of 7800 kg/m³ falls outside the window.
+
+Next, [build a history from columns](examples/histories.md), [try unit conversion and plotting](examples/runnable.md) or [connect your own parser](guides/readers.md). For large inputs, check [memory use](concepts.md#memory-use) first.

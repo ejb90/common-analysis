@@ -1,6 +1,6 @@
 # Data structures beyond material histories
 
-The current API supports irregular, low-dimensional observed `(time, material)` rows, with aligned numeric columns. The following examples describe input shapes and extension decisions; they are not supported `analysis` dataset types today.
+A run supports a [time-only series or a material history](../concepts.md#choose-a-layout). Use the following examples to decide whether an input maps to either layout or needs a separate representation.
 
 ## Dense low-dimensional grids
 
@@ -12,7 +12,7 @@ A reaction tally might have coordinates `(time, cell, energy_bin, reaction)` and
 
 ## Dense high-dimensional fields
 
-A field such as `pressure(time, y, x)` has a different coordinate structure from a material history. Retain its labelled shape and units in the source system until a dense backend is available. A 1000 × 100000 × 100 float64 array alone occupies 80 GB; flattening it can add substantial coordinate overhead. Xarray/Zarr and chunking are design options, not implemented APIs. Select chunk layouts only after measuring access patterns and storage constraints.
+A field such as `pressure(time, y, x)` has a different coordinate structure from a material history. Retain its labelled shape and units in the source system until a dense backend is available. A 1000 × 100000 × 100 float64 array alone occupies 80 GB (decimal); flattening it can add substantial coordinate overhead. Xarray/Zarr and chunking are design options, not implemented APIs. Select chunk layouts only after measuring access patterns and storage constraints.
 
 ## Different sampling grids
 

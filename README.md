@@ -1,98 +1,57 @@
 # common-analysis
 
-Part of the Common Tools suite: `common-models` describes geometry and
-materials, `common-analysis` reads and analyses simulation results, and
-`common-qa` tracks and compares runs. These projects are independent; a
-direct analysis-to-QA integration is not yet provided.
+Read simulation histories through a Python adapter, select observations by time
+or material, and save a Parquet run that you can reopen without the original
+parser. Each run contains one material history or one time-only series.
 
-The Python package `common_analysis` reads a material history through a
-caller-supplied parser and saves it as a self-describing Parquet run. The
-[example](main.py) uses shuffled synthetic observations of steel and air.
-Air disappears after 0.1 seconds.
+## Try it
 
-## Documentation
-
-Build and serve the [documentation](docs/index.md) with `uv sync --locked --group docs` and `uv run mkdocs serve`. It includes a quickstart, examples, concepts, API reference and reader development guide.
-
-Runs can also hold a time-only series. See the [material history](examples/history.py) and [CSV adapter](examples/series.py) scripts, the [processing and plotting guide](docs/examples/runnable.md) and [development checks](docs/guides/development.md).
-
-## Run the example and checks
-
-Use uv and Python 3.14. Choose a fresh destination each time.
+From a checkout with Python 3.14 and [uv](https://docs.astral.sh/uv/), run the
+synthetic example in a fresh directory.
 
 ```sh
 uv sync --locked
 uv run python main.py processed
-uv run pytest -q
-uv run ruff check .
-uv run ruff format --check .
 ```
 
-The example compares the original and reopened selections. In time order,
-steel density is 7800, 7799 and 7797.125 kg/m³ at 0, 0.1 and 0.35 seconds.
+The example writes `processed/` and checks the reopened steel density against
+the original selection. To inspect the saved run in Python, use the same
+environment.
 
 ```python
-import common_analysis
-from common_analysis import synthetic
+import common_analysis as ca
 
-reader = common_analysis.LegacyReader(parser=synthetic.parse, adapter=synthetic.adapt)
-run = common_analysis.read("unused", reader=reader)
-run.write("another-run", format="parquet")
-
-history = common_analysis.open("another-run")["material_history"]
-rho = history["density"].sel(material="steel", time=slice(0.1, 0.35))
-print(history.time_units, rho.units, rho.dtype, rho.description)
-print(rho.to_arrow().sort_by("time"))
+run = ca.open("processed")
+density = run["material_history"]["density"].sel(material="steel")
+print(density.to_arrow().sort_by("time").to_pydict())
+print(ca.reduce_time(density, "max"))  # {'steel': 7800.0} in kg/m³
 ```
 
-Selection uses exact labels and inclusive time bounds in the original units.
-A scalar time selects one instant. Chained selections intersect. Unobserved
-keys yield no rows. Unknown dataset or quantity names raise `KeyError`.
-Rows retain input order. Sort explicitly for chronological output.
+The [history](examples/history.py) and [CSV](examples/series.py) examples use
+temporary directories and can run repeatedly. See [files and formats](docs/examples/files.md)
+before replacing an existing run.
 
-## Connect an external parser
+## Working with large files
 
-Keep private code and simulation files outside this repository. Inspect a
-sanitised return value first. Check keys, types, units, material IDs, sampling
-grids and restart boundaries against trusted output.
+There is no end-to-end streaming API yet. If a multi-TB source contains a
+small history of interest, select or reduce it in the external reader before
+passing it to the adapter. Reopening a run loads all coordinates for
+validation. Applying a schema and writing a run each materialise the full
+history. See [memory use](docs/concepts.md#memory-use) and the
+[streaming investigation](TODO.md#multi-tb-files).
 
-1. Supply a callable accepting a `pathlib.Path`. Wrap your existing parser
-   if it needs a string or additional options. It loads the entire input.
-2. Write a mapping function taking its return value. The
-   [synthetic mapping](src/common_analysis/synthetic.py) demonstrates the contract.
-   You can construct its `Output` and call `synthetic.adapt`, or build a
-   `common_analysis.Dataset(pyarrow.dataset.dataset(table), time_units, fields)` and
-   return `common_analysis.Run(dataset, metadata)`. Map each quantity name to
-   `common_analysis.Field(units, description)`. Use owned Arrow buffers if the
-   parser closes memory mappings.
-3. Pass both callables to `common_analysis.LegacyReader` and call
-   `common_analysis.read("outputs", reader=reader)`. Compare selected series with
-   independent reference values before relying on the mapping.
+## Documentation
 
-Each row represents one unique pair of finite float64 time and nonblank
-string material ID. Use stable IDs. All numeric columns must describe the
-same observed keys in the same order. Verify that association in the adapter
-before assembling columns. Never zip independent grids by position. Split
-restarts into separate runs if keys repeat. Preserve nulls, NaNs, zeros and
-absent rows separately. Supply source units and use an optional [schema](docs/examples/runnable.md) for dimensional checks, aliases and explicit conversion. Simulation metadata uses string keys and JSON scalar
-values with finite numbers.
+- [Quickstart](docs/quickstart.md) and [data contract](docs/concepts.md)
+- [Reader adapters](docs/guides/readers.md) and [UCNS3D integration example](docs/guides/ucns3d.md)
+- [Units, processing and plotting](docs/examples/runnable.md)
+- [Development and test data](docs/guides/development.md)
 
-## Storage and limits
+Run `uv run --group docs mkdocs serve` to browse the examples and generated API
+reference locally. The test suite uses synthetic inputs. Real solver parity
+and multi-TB performance still need verification.
 
-Writes materialise the full table, stage files beside the destination and
-rename the completed directory into place. Existing paths are refused by default. Use [force](docs/examples/files.md#replacing-a-processed-run) for complete processed runs.
-Keep the directory unchanged while reading.
-
-- `manifest.json` describes the layout, coordinates, dtypes and quantities.
-- `metadata.json` contains simulation metadata available as `run.metadata`.
-- `material_history.parquet` embeds the manifest under `hydro.manifest`.
-
-`common_analysis.open` accepts manifest versions 1.0 and 1.1 and checks the embedded manifest
-and physical schema. It reads both coordinate columns to validate keys.
-Quantity scans apply filters and column projection when you call
-`to_arrow()`. Reopening needs only the processed directory and package.
-
-Only synthetic data has been tested. Real parser parity, workload sizes
-and performance remain unknown. Separate sampling grids, restart keys,
-interpolation, QA export and other formats are outside
-this first pass. See the [roadmap](hydro-analysis/docs/roadmap.md).
+Related projects in the Common Tools suite include
+[common-models](https://github.com/ejb90/common-models) for geometry and
+materials and [common-qa](https://github.com/ejb90/common-qa) for run
+comparisons. Direct QA export remains on the [roadmap](hydro-analysis/docs/roadmap.md).

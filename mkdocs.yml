@@ -1,4 +1,5 @@
 site_name: common-analysis
+repo_url: https://github.com/ejb90/common-analysis
 site_description: Labelled simulation histories and analysis
 strict: true
 
@@ -48,6 +49,7 @@ nav:
       - Other data structures: examples/structures.md
   - Developer guide:
       - Adding readers: guides/readers.md
+      - UCNS3D example: guides/ucns3d.md
       - Development: guides/development.md
   - API reference: reference/index.md
 plugins:
@@ -58,6 +60,7 @@ plugins:
           paths: [src]
           options:
             members_order: source
+            heading_level: 3
             separate_signature: true
             show_root_heading: true
             show_source: true

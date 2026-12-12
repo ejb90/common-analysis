@@ -1,17 +1,22 @@
 # common-analysis
 
-Part of the Common Tools suite, alongside `common-models` and `common-qa`.
-The projects are independent; a direct analysis-to-QA integration is not yet
-provided. The distribution is named `common-analysis` and its Python
-import is `common_analysis`.
-
-`common_analysis` is the Python package for normalising simulation results and working with labelled material histories. Supply a parser and an adapter, select a quantity, and save a self-describing Parquet run that can be reopened without the original parser.
+Use `common_analysis` to turn simulation output into a labelled history. Select observations, calculate a peak or moving average, and save a Parquet run you can reopen without the source files or parser.
 
 [Get started](quickstart.md){ .md-button .md-button--primary }
 [Connect a reader](guides/readers.md){ .md-button }
 
-## Current scope
+## Choose a starting point
 
-A run holds one material history or one time-only series. The [runnable scripts](examples/runnable.md) demonstrate validated schemas, unit conversion, selections and processing. It writes and reopens Parquet directories. The examples use synthetic data; real simulation files and parser parity have not yet been validated. See [concepts](concepts.md) for the data contract and [other data structures](examples/structures.md) for designs that are not yet supported.
+| Goal | Guide |
+| --- | --- |
+| Select a material over a time range | [Material histories](examples/histories.md) |
+| Read a time-only CSV | [Time series](examples/runnable.md#time-only-csv-adapter) |
+| Convert units, smooth a series or plot observations | [Runnable examples](examples/runnable.md) |
+| Reopen a run or export a selection | [Files and formats](examples/files.md) |
+| Check a function signature | [Python API](reference/index.md) |
 
-The repository contains the planning documents in `hydro-analysis/docs/design.md` and `hydro-analysis/docs/roadmap.md`.
+## Scope and limits
+
+Each run contains one material history or one time-only series. Keep [spatial fields and separate sampling grids](examples/structures.md) in their original structures until you can map them to a supported history.
+
+For multi-TB inputs, start with [memory use](concepts.md#memory-use). The current API expects the retained history to fit in memory during conversion and writing. The [test suite](guides/development.md) uses synthetic data. Validation against real solver output is still pending.
