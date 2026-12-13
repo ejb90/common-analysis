@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from copy import copy
 from dataclasses import dataclass, field, replace
 from math import isfinite
 from pathlib import Path
 from types import MappingProxyType
-from typing import ClassVar, Literal, cast, overload
+from typing import Literal, cast, overload
 
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
 
+from .entities import Catalogue, Connection, Entity, Scalar, _label
 from .errors import SchemaTypeError, ValidationError
 
-type Scalar = str | int | float | bool | None
 DIMENSIONS = ("time", "material")
 type DataPath = str | Path | Mapping[str, str | Path]
 type History = Dataset | TimeSeries
@@ -50,11 +51,6 @@ def _preview(items: tuple[str, ...]) -> str:
     return text if len(items) <= 6 else f"{text}, … (+{len(items) - 6})"
 
 
-def _label(value: str) -> None:
-    if not isinstance(value, str) or not value.strip():
-        raise ValidationError(f"Expected a non-empty name or units, got {value!r}")
-
-
 def _time_filter(
     predicate: ds.Expression | None, time: float | slice | None
 ) -> ds.Expression | None:
@@ -76,15 +72,19 @@ def _validated_keys(history: _History, dimensions: tuple[str, ...]) -> pa.Table:
     _label(history.time_units)
     if history.source_time_units is not None:
         _label(history.source_time_units)
+    if not isinstance(dimensions, tuple) or not dimensions or dimensions[0] != "time":
+        raise ValidationError("Dimensions must be a tuple starting with time")
+    _validate_names(dimensions)
     schema = history.source.schema
     if not history.quantities or set(dimensions).intersection(history.quantities):
         raise ValidationError("Expected quantities distinct from coordinates")
     if sorted(schema.names) != sorted([*dimensions, *history.quantities]):
         raise ValidationError("Columns must match coordinates and quantities exactly")
-    if schema.field("time").type != pa.float64() or (
-        "material" in dimensions and schema.field("material").type != pa.string()
-    ):
-        raise ValidationError("Expected float64 time and string material")
+    if schema.field("time").type != pa.float64():
+        raise ValidationError("Expected float64 time")
+    for dimension in dimensions[1:]:
+        if schema.field(dimension).type != pa.string():
+            raise ValidationError(f"Expected string IDs for {dimension}")
     for name, info in history.quantities.items():
         _label(name)
         dtype = schema.field(name).type
@@ -130,7 +130,8 @@ class _Quantity:
     predicate: ds.Expression | None = None
     time_units: str = "unknown"
     display_name: str | None = None
-    dimensions: ClassVar[tuple[str, ...]]
+    dimensions: tuple[str, ...] = field(default=DIMENSIONS, kw_only=True)
+    _catalogue: Catalogue | None = field(default=None, kw_only=True, compare=False)
 
     @property
     def dtype(self) -> pa.DataType:
@@ -163,16 +164,21 @@ class _Quantity:
 
 @dataclass(frozen=True, repr=False)
 class Quantity(_Quantity):
-    dimensions = DIMENSIONS
-
     def sel(
-        self, *, material: str | None = None, time: float | slice | None = None
+        self, *, time: float | slice | None = None, **labels: str | None
     ) -> Quantity:
-        """Intersect labels. Time slices include both endpoints."""
+        """Intersect coordinate IDs or unambiguous names. Time bounds are inclusive."""
         predicate = self.predicate
-        if material is not None:
-            _label(material)
-            condition = ds.field("material") == material
+        for key, value in labels.items():
+            if key not in self.dimensions[1:]:
+                raise ValidationError(
+                    f"Unknown coordinate {key!r} for {self.dimensions}"
+                )
+            if value is None:
+                continue
+            _label(value)
+            id = self._catalogue.resolve(key, value) if self._catalogue else value
+            condition = ds.field(key) == id
             predicate = condition if predicate is None else predicate & condition
         return replace(self, predicate=_time_filter(predicate, time))
 
@@ -183,7 +189,8 @@ class _History:
     time_units: str
     quantities: Mapping[str, Field]
     source_time_units: str | None = None
-    dimensions: ClassVar[tuple[str, ...]]
+    dimensions: tuple[str, ...] = field(default=DIMENSIONS, kw_only=True)
+    _catalogue: Catalogue | None = field(default=None, kw_only=True, compare=False)
     n_observations: int = field(init=False)
     n_times: int = field(init=False)
     time_range: tuple[float, float] | None = field(init=False)
@@ -228,7 +235,8 @@ class _History:
             f"  {self.n_times} times: {self.time_range} {self.time_units}",
         ]
         if isinstance(self, Dataset):
-            lines.append(f"  {self.n_materials} materials: {_preview(self.materials)}")
+            for name, ids in self.labels.items():
+                lines.append(f"  {len(ids)} {name} IDs: {_preview(ids)}")
         for name in self.quantity_names[:6]:
             info = self.quantities[name]
             lines.append(
@@ -241,42 +249,71 @@ class _History:
 
 @dataclass(frozen=True, repr=False)
 class Dataset(_History):
-    """Observations indexed by time and material."""
+    """One row per unique time and combination of categorical string IDs."""
 
-    dimensions = DIMENSIONS
-    materials: tuple[str, ...] = field(init=False)
+    labels: Mapping[str, tuple[str, ...]] = field(init=False)
+
+    @property
+    def materials(self) -> tuple[str, ...]:
+        return self.labels.get("material", ())
+
+    @property
+    def regions(self) -> tuple[str, ...]:
+        return self.labels.get("region", ())
 
     @property
     def n_materials(self) -> int:
         return len(self.materials)
 
     def summary(self) -> dict:
-        return {
-            **super().summary(),
-            "n_materials": self.n_materials,
-            "materials": list(self.materials[:32]),
-            "materials_truncated": self.n_materials > 32,
-        }
+        result = super().summary()
+        if "material" in self.labels:
+            result.update(
+                n_materials=self.n_materials,
+                materials=list(self.materials[:32]),
+                materials_truncated=self.n_materials > 32,
+            )
+        if self.dimensions != DIMENSIONS:
+            result["labels"] = {
+                d: {"count": len(ids), "ids": list(ids[:32])}
+                for d, ids in self.labels.items()
+            }
+        return result
 
     def _validate(self, keys: pa.Table) -> None:
-        materials: pa.ChunkedArray = keys["material"]
-        if (
-            materials.null_count
-            or pc.index(
-                cast(pa.ChunkedArray, pc.utf8_trim_whitespace(materials)), ""
-            ).as_py()
-            >= 0
-        ):
-            raise ValidationError("Material IDs must be non-empty strings")
-        if keys.group_by(list(DIMENSIONS)).aggregate([]).num_rows != keys.num_rows:
+        if len(self.dimensions) < 2:
+            raise ValidationError("Use TimeSeries for a time-only history")
+        labels = {}
+        for dim in self.dimensions[1:]:
+            column = keys[dim]
+            if (
+                column.null_count
+                or pc.index(
+                    cast(pa.ChunkedArray, pc.utf8_trim_whitespace(column)), ""
+                ).as_py()
+                >= 0
+            ):
+                raise ValidationError(
+                    f"{dim.capitalize()} IDs must be non-empty strings"
+                )
+            labels[dim] = tuple(sorted(cast(list[str], pc.unique(column).to_pylist())))
+        if keys.group_by(list(self.dimensions)).aggregate([]).num_rows != keys.num_rows:
             raise ValidationError(
-                "Duplicate (time, material) key. Separate restart segments before reading."
+                f"Duplicate ({', '.join(self.dimensions)}) key. Separate restart segments before reading."
             )
+        object.__setattr__(self, "labels", MappingProxyType(labels))
 
-        object.__setattr__(
-            self,
-            "materials",
-            tuple(sorted(cast(list[str], pc.unique(materials).to_pylist()))),
+    def connections(
+        self, *, time: float | slice | None = None
+    ) -> tuple[Connection, ...]:
+        """Observed (region, material) pairs. Includes zero and null measurements."""
+        if not {"material", "region"} <= self.labels.keys():
+            raise ValidationError("Connections require region and material dimensions")
+        columns = ["region", "material"]
+        rows = self.source.to_table(columns=columns, filter=_time_filter(None, time))
+        pairs = rows.group_by(columns).aggregate([])
+        return tuple(
+            sorted((row["region"], row["material"]) for row in pairs.to_pylist())
         )
 
     def __getitem__(self, name: str) -> Quantity:
@@ -288,6 +325,8 @@ class Dataset(_History):
             field.description,
             time_units=self.time_units,
             display_name=field.display_name,
+            dimensions=self.dimensions,
+            _catalogue=self._catalogue,
         )
 
 
@@ -297,6 +336,8 @@ class Run:
 
     histories: Mapping[str, History]
     metadata: Mapping[str, Scalar]
+    catalogue: Catalogue
+    _store_catalogue: bool
 
     def __init__(
         self,
@@ -304,6 +345,7 @@ class Run:
         metadata: Mapping[str, Scalar] | None = None,
         *,
         datasets: Mapping[str, History] | None = None,
+        catalogue: Catalogue | None = None,
     ) -> None:
         if datasets is not None:
             if history is not None:
@@ -313,20 +355,35 @@ class Run:
             entries = dict(history)
         elif isinstance(history, (Dataset, TimeSeries)):
             entries = {
-                "time_series"
-                if isinstance(history, TimeSeries)
-                else "material_history": history
+                "_".join(history.dimensions[1:]) + "_history"
+                if isinstance(history, Dataset)
+                else "time_series": history
             }
         else:
             raise ValidationError("Expected a history or mapping of datasets")
         _validate_names(tuple(entries))
+        observed: dict[str, set[str]] = {}
+        extended = catalogue is not None
         for name, item in entries.items():
             if not isinstance(item, (Dataset, TimeSeries)):
                 raise SchemaTypeError(f"Expected a history for {name!r}")
             if (name == "time_series" and not isinstance(item, TimeSeries)) or (
-                name == "material_history" and not isinstance(item, Dataset)
+                name == "material_history" and item.dimensions != DIMENSIONS
             ):
                 raise ValidationError(f"Wrong layout for reserved dataset {name!r}")
+            if isinstance(item, Dataset):
+                extended |= item.dimensions != DIMENSIONS
+                for dim, ids in item.labels.items():
+                    observed.setdefault(dim, set()).update(ids)
+        resolved = (catalogue or Catalogue()).complete(observed)
+        object.__setattr__(self, "catalogue", resolved)
+        object.__setattr__(self, "_store_catalogue", extended)
+        # Bind labels without mutating a history reused by another run or rescanning data.
+        for name, item in entries.items():
+            if isinstance(item, Dataset) and item._catalogue != resolved:
+                bound = copy(item)
+                object.__setattr__(bound, "_catalogue", resolved)
+                entries[name] = bound
         object.__setattr__(self, "histories", MappingProxyType(entries))
         object.__setattr__(self, "metadata", MappingProxyType(dict(metadata or {})))
         for name, value in self.metadata.items():
@@ -335,6 +392,39 @@ class Run:
                 isinstance(value, float) and not isfinite(value)
             ):
                 raise ValidationError(f"Metadata {name} must be a finite JSON scalar")
+
+    @property
+    def materials(self) -> Mapping[str, Entity]:
+        return self.catalogue.entities.get("material", MappingProxyType({}))
+
+    @property
+    def regions(self) -> Mapping[str, Entity]:
+        return self.catalogue.entities.get("region", MappingProxyType({}))
+
+    @property
+    def connections(self) -> tuple[Connection, ...]:
+        """Declared region/material pairs, independent of recorded observations."""
+        return self.catalogue.connections
+
+    def materials_in(self, region: str) -> tuple[str, ...]:
+        region = self.catalogue.resolve("region", region)
+        return tuple(m for r, m in self.connections if r == region)
+
+    def regions_for(self, material: str) -> tuple[str, ...]:
+        material = self.catalogue.resolve("material", material)
+        return tuple(r for r, m in self.connections if m == material)
+
+    def with_overrides(
+        self, path: str | Path, *, allow_property_overrides: bool = False
+    ) -> Run:
+        """Return a new run with problem-specific TOML overrides."""
+        return Run(
+            self.histories,
+            self.metadata,
+            catalogue=self.catalogue.override(
+                path, allow_property_overrides=allow_property_overrides
+            ),
+        )
 
     @property
     def datasets(self) -> tuple[str, ...]:
@@ -395,9 +485,10 @@ class Run:
         force: bool = False,
         manifest_path: str | Path | None = None,
         metadata_path: str | Path | None = None,
+        entities_path: str | Path | None = None,
         data_path: DataPath | None = None,
     ) -> None:
-        """Write one Parquet file per history and two shared JSON sidecars.
+        """Write one Parquet file per history and shared JSON sidecars.
 
         For multiple datasets, supply a complete name-to-path mapping in
         data_path or omit it to use the default dataset filenames.
@@ -412,6 +503,7 @@ class Run:
             force=force,
             manifest_path=manifest_path,
             metadata_path=metadata_path,
+            entities_path=entities_path,
             data_path=data_path,
         )
 
@@ -420,7 +512,7 @@ class Run:
 class TimeSeriesQuantity(_Quantity):
     """One quantity indexed by time."""
 
-    dimensions = ("time",)
+    dimensions: tuple[str, ...] = field(default=("time",), init=False)
 
     def sel(self, *, time: float | slice | None = None) -> TimeSeriesQuantity:
         return replace(self, predicate=_time_filter(self.predicate, time))
@@ -430,7 +522,7 @@ class TimeSeriesQuantity(_Quantity):
 class TimeSeries(_History):
     """Observations with one unique time coordinate and numeric quantities."""
 
-    dimensions = ("time",)
+    dimensions: tuple[str, ...] = field(default=("time",), init=False)
 
     def _validate(self, keys: pa.Table) -> None:
         if self.n_times != self.n_observations:

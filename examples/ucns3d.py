@@ -11,7 +11,6 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.dataset as ds
 from rich.console import Console
 from rich.table import Table
@@ -37,7 +36,6 @@ class ReaderSchema:
     """User declarations for raw UCNS3D output. No unit conversion or inference."""
 
     time_units: str
-    materials: tuple[str, str]
     columns: dict[str, Column]
 
     @classmethod
@@ -45,18 +43,8 @@ class ReaderSchema:
         with path.open("rb") as stream:
             spec = tomllib.load(stream)
         units = spec.pop("time_units", None)
-        materials = spec.pop("materials", None)
         if not isinstance(units, str) or not units.strip():
             raise ca.ValidationError("Supply a nonblank time_units label")
-        if (
-            not isinstance(materials, list)
-            or len(materials) != 2
-            or not all(isinstance(m, str) and m.strip() for m in materials)
-            or materials[0] == materials[1]
-        ):
-            raise ca.ValidationError(
-                "Supply two distinct material labels in field order"
-            )
         if set(spec) != {"step", "dt", "pieces", "integral"}:
             raise ca.ValidationError("Expected step, dt, pieces and integral tables")
         columns = {}
@@ -91,7 +79,7 @@ class ReaderSchema:
             )
         if columns["step"].name in (columns["dt"].name, columns["pieces"].name):
             raise ca.ValidationError("Duplicate quantity name in a time series")
-        return cls(units, (materials[0], materials[1]), columns)
+        return cls(units, columns)
 
 
 def demo():
@@ -176,24 +164,16 @@ def adapt(
         )
         table = reduced["material_history"]["integral"].to_arrow()
         column.check(table["integral"])
-        indices = pc.index_in(
-            table["material"], value_set=pa.array(["species_1", "species_2"])
-        )
-        if indices.null_count:
-            raise ca.ValidationError(
-                "Unexpected species ID from the companion reduction"
-            )
         mapped = pa.table(
             {
                 "time": table["time"],
-                "material": pc.take(pa.array(schema.materials), indices),
+                "material": table["material"],
                 column.name: table["integral"],
             }
         )
         histories["material_history"] = ca.Dataset(
             ds.dataset(mapped), schema.time_units, {column.name: column.field}
         )
-        metadata["rho vf1"], metadata["rho vf2"] = schema.materials
         metadata["assumptions"] = reduced.metadata["assumptions"]
     if not histories:
         raise ca.ValidationError("No timestep records or parallel snapshots found")
@@ -236,7 +216,12 @@ th,p{color:#495e71}p{margin:6px 0 14px}aside{border-left:4px solid #bf7615;paddi
             f" · {first:.10g} … {last:.10g} ({units})"
         )
         if "materials" in summary:
-            detail += " · " + ", ".join(summary["materials"])
+            detail += " · " + ", ".join(
+                f"{mid} ({run.materials[mid].label})"
+                if run.materials[mid].label != mid
+                else mid
+                for mid in summary["materials"]
+            )
         console.print()
         console.print(name, style="bold cyan")
         console.print(detail)
@@ -302,6 +287,9 @@ def main() -> None:
         nargs="+",
         help="Limit the optional species reduction to these steps.",
     )
+    parser.add_argument(
+        "--overrides", type=Path, help="Problem-specific TOML entity labels"
+    )
     args = parser.parse_args()
     if args.steps and not args.assume_partial_density:
         parser.error("Species options require --assume-partial-density")
@@ -329,6 +317,8 @@ def main() -> None:
         else:
             reader = ca.LegacyReader(import_module("ucns3d_reader").read_run, adapter)
             run = ca.read(args.source, reader=reader)
+        if args.overrides:
+            run = run.with_overrides(args.overrides)
         with TemporaryDirectory() as folder:
             path = args.output or Path(folder) / "run"
             run.write(path)

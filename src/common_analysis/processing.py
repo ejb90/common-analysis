@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Iterator
 from math import ceil, floor, inf, isfinite, nextafter
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 import numpy as np
 import pyarrow as pa
@@ -18,29 +18,33 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
 type Series = Quantity | TimeSeriesQuantity
+type Group = str | tuple[str, ...] | None
 
 
 def _groups(
     q: Series, *, chronological: bool = True
-) -> Iterator[tuple[str | None, pa.Table]]:
+) -> Iterator[tuple[Group, pa.Table]]:
     table = q.to_arrow()
     if isinstance(q, TimeSeriesQuantity):
         if table.num_rows:
             yield None, table.sort_by("time") if chronological else table
         return
-    if chronological:
-        table = table.sort_by([("material", "ascending"), ("time", "ascending")])
-    else:
-        table = table.sort_by("material")
-    offset = 0
-    runs = pc.run_end_encode(  # ty: ignore[missing-attribute] -- absent from Arrow stubs
-        table["material"].combine_chunks(), run_end_type=pa.int64()
-    )
-    for material, end in zip(
-        runs.values.to_pylist(), runs.run_ends.to_pylist(), strict=True
-    ):
-        yield material, table.slice(offset, end - offset)
-        offset = end
+    dims = list(q.dimensions[1:])
+    order = [*dims, "time"] if chronological else dims
+    table = table.sort_by([(d, "ascending") for d in order])
+    if not table.num_rows:
+        return
+    # Split wherever any coordinate changes, without concatenating string IDs.
+    changes = np.zeros(table.num_rows - 1, dtype=bool)
+    for dim in dims:
+        changes |= cast(
+            pa.ChunkedArray, pc.not_equal(table[dim][1:], table[dim][:-1])
+        ).to_numpy()
+    start: int = 0
+    for end in [*(np.flatnonzero(changes) + 1).tolist(), table.num_rows]:
+        key = tuple(cast(str, table[d].slice(start, 1).to_pylist()[0]) for d in dims)
+        yield key[0] if len(key) == 1 else key, table.slice(start, end - start)
+        start = end
 
 
 _BATCH_SIZE = 8192
@@ -111,8 +115,8 @@ def _rolling(values: pa.ChunkedArray, window: int) -> pa.Array:
 
 def reduce_time(
     q: Series, operation: Literal["min", "max", "mean"]
-) -> dict[str | None, float | int | None]:
-    """Reduce finite samples by material or None. Means round once to float64."""
+) -> dict[Group, float | int | None]:
+    """Reduce finite samples by coordinate IDs or None. Means round once to float64."""
     if operation not in ("min", "max", "mean"):
         raise ValidationError(f"Unsupported reduction {operation!r}")
     result = {}
@@ -201,7 +205,11 @@ def plot(q: Series, *, ax: Axes | None = None) -> Axes:
 
         _, ax = plt.subplots()
     for key, group in _groups(q):
-        ax.scatter(group["time"].to_numpy(), group[q.name].to_numpy(), label=key)
+        ax.scatter(
+            group["time"].to_numpy(),
+            group[q.name].to_numpy(),
+            label=str(key) if key is not None else None,
+        )
     ax.set_xlabel(f"Time ({q.time_units})")
     ax.set_ylabel(f"{q.display_name or q.name} ({q.units})")
     if isinstance(q, Quantity) and ax.get_legend_handles_labels()[0]:

@@ -6,8 +6,9 @@ from typing import TypedDict
 import pyarrow as pa
 import pyarrow.dataset as ds
 
+from .entities import Scalar
 from .errors import ValidationError
-from .model import Dataset, Field, Run, Scalar
+from .model import Dataset, Field, Run
 
 
 class Measurement(TypedDict):

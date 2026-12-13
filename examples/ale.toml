@@ -1,0 +1,7 @@
+dimensions = ["time", "region", "material"]
+time_units = "s"
+
+[quantities.mass]
+dtype = "float64"
+units = "kg"
+description = "Material mass in this region"

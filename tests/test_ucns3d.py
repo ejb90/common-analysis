@@ -68,12 +68,14 @@ def test_optional_reduction(external):
         config.replace('time_units = "unknown"', 'time_units = "code_time"')
         .replace('name = "integral"', 'name = "mass_per_depth"')
         .replace('units = "unknown"', 'units = "kg/m"')
-        .replace('"species_1"', '"bubble"')
     )
     (external / "run.toml").write_text(config)
+    (external / "case.toml").write_text('[materials.species_1]\ndisplay_name="bubble"')
     invoke(
         external,
         "input",
+        "--overrides",
+        "case.toml",
         "--output",
         "saved",
         "--html",
@@ -89,7 +91,9 @@ def test_optional_reduction(external):
     assert run["material_history"].times == (1.0,)
     h = run["material_history"]
     assert h.time_units == "code_time"
-    assert h.materials == ("bubble",)
+    assert h.materials == ("species_1",)
+    assert run.materials["species_1"].label == "bubble"
+    assert "species_1 (bubble)" in (external / "preview.html").read_text()
     assert h["mass_per_depth"].units == "kg/m"
     assert h.quantities["mass_per_depth"].source_name == "integral"
     assert "&lt;example&gt;" in (external / "preview.html").read_text()
@@ -136,7 +140,7 @@ def test_local_reader(tmp_path):
         ('name = "step"', 'name = "dt"', "Duplicate quantity"),
         ('name = "dt"', 'name = "time"', "Invalid name"),
         ('dtype = "int64"', 'dtype = "float64"', "step requires float64"),
-        ('"species_2"', '"species_1"', "distinct material"),
+        ("[step]", 'materials = ["x"]\n[step]', "Expected step"),
         ('units = "1"', 'unit = "1"', "Expected name"),
     ],
 )

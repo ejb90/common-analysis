@@ -1,6 +1,5 @@
 # Source labels only. Replace "unknown" with your own units when known.
 time_units = "unknown"  # history.txt and VTK TimeValue
-materials = ["species_1", "species_2"]  # rho vf1, rho vf2 in that order
 
 [step]
 dtype = "int64"
