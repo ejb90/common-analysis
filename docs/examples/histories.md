@@ -19,6 +19,9 @@ print(window.to_arrow().sort_by("time").to_pydict())
 
 Scalar time selects exactly that value; slices have inclusive bounds and cannot have a step. An unknown material or unobserved key returns zero rows, while an unknown dataset or quantity raises `KeyError`. Chained selections intersect rather than replace earlier filters.
 
+!!! warning "Selection scope"
+    Selection filters existing observations. It does not interpolate, align separate histories or create missing rows.
+
 ## Build from aligned columns
 
 ```python

@@ -14,9 +14,14 @@ Use `common_analysis` to turn simulation output into a labelled history. Select 
 | Convert units, smooth a series or plot observations | [Runnable examples](examples/runnable.md) |
 | Reopen a run or export a selection | [Files and formats](examples/files.md) |
 | Check a function signature | [Python API](reference/index.md) |
+| Inspect a saved run in a terminal | [Command line](cli.md) |
 
 ## Scope and limits
 
-Each run contains one material history or one time-only series. Keep [spatial fields and separate sampling grids](examples/structures.md) in their original structures until you can map them to a supported history.
+Each run contains one material history or one time-only series. You provide a parser and adapter for raw simulation output; the package stores processed runs in its own Parquet layout.
 
-For multi-TB inputs, start with [memory use](concepts.md#memory-use). The current API expects the retained history to fit in memory during conversion and writing. The [test suite](guides/development.md) uses synthetic data. Validation against real solver output is still pending.
+!!! warning "Unsupported data and operations"
+    Spatial fields, general multidimensional datasets, multiple histories in one run, joins and interpolation are not supported. Keep [spatial fields and separate sampling grids](examples/structures.md) in their original structures.
+
+!!! warning "Memory and validation"
+    End-to-end streaming is not supported. The retained history must fit in memory for conversion and writing; see [memory use](concepts.md#memory-use). Tests use synthetic data; real solver output and multi-TB performance have not been verified.

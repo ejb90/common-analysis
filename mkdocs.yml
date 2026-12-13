@@ -42,7 +42,9 @@ nav:
   - Home: index.md
   - Quickstart: quickstart.md
   - Concepts: concepts.md
+  - Command line: cli.md
   - Examples:
+      - Cookbook: examples/cookbook.md
       - Runnable scripts: examples/runnable.md
       - Material histories: examples/histories.md
       - Files and formats: examples/files.md

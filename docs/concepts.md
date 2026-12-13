@@ -11,6 +11,9 @@ A `Run` pairs scalar simulation metadata with one history. Choose the layout by 
 
 Both layouts store each quantity in a numeric column. For example, `history["density"]` returns a view with a name, units, description, Arrow dtype and dimensions. Calling `to_arrow()` returns the coordinate columns and the selected quantity.
 
+!!! warning "One history per run"
+    Multiple datasets, spatial fields, general multidimensional arrays, joins and interpolation are not supported. See [other data structures](examples/structures.md).
+
 ## Coordinates and missing data
 
 - Use finite, non-null Arrow `float64` times. Positive and negative zero identify the same time. Use nonblank Arrow strings for stable material IDs.
@@ -26,7 +29,10 @@ Run metadata uses nonblank string keys and JSON scalar values. These can be stri
 
 ## Memory use
 
-A multi-TB source can contain a small history. If the source format allows it, have the [reader](guides/readers.md#large-inputs) extract only the required observations. The package currently has no end-to-end streaming API.
+!!! warning "No end-to-end streaming"
+    Validation, schema conversion and writing can require the retained history to fit in memory. Multi-TB performance has not been verified.
+
+A multi-TB source can contain a small history. If the source format allows it, have the [reader](guides/readers.md#large-inputs) extract only the required observations.
 
 | Operation | What enters memory |
 | --- | --- |

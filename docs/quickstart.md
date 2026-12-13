@@ -1,8 +1,11 @@
 # Quickstart
 
+!!! warning "Raw simulation input"
+    No solver parsers are included. To process your own output, provide a [reader and adapter](guides/readers.md).
+
 ## Create a synthetic run
 
-From a checkout with Python 3.14 and [uv](https://docs.astral.sh/uv/), choose a fresh destination and run these commands.
+From a checkout with Python 3.12 or newer and [uv](https://docs.astral.sh/uv/), choose a fresh destination and run these commands.
 
 ```sh
 uv sync --locked

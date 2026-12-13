@@ -1,6 +1,7 @@
 # UCNS3D integration example
 
-These patterns require external parsers. The package provides the [adapter interface](readers.md). It does not ship a UCNS3D parser or a spatial dataset type.
+!!! warning "External integration required"
+    These illustrative patterns require external parsers and have not been validated against real UCNS3D output. The package provides the [adapter interface](readers.md), but no UCNS3D parser or spatial dataset type. The example module names must be replaced with your own implementations.
 
 A UCNS3D snapshot may consist of a `PAR_<step>.pvtu` manifest and `OUT_<step>_<partition>.vtu` pieces. Keep points, connectivity, cell types and arrays with their mesh in the external reader. Use a time series for solver diagnostics and a material history for validated material-level reductions. Mesh cells and probe locations are separate coordinate types.
 

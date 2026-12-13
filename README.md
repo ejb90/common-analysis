@@ -2,11 +2,15 @@
 
 Read simulation histories through a Python adapter, select observations by time
 or material, and save a Parquet run that you can reopen without the original
-parser. Each run contains one material history or one time-only series.
+parser. Each run contains one material history or one time-only series. The package
+provides selection, unit conversion, basic processing and Parquet storage;
+you supply the parser for your simulation output.
+
+**[Read the documentation](https://ejb90.github.io/common-analysis/)**
 
 ## Try it
 
-From a checkout with Python 3.14 and [uv](https://docs.astral.sh/uv/), run the
+From a checkout with Python 3.12 or newer and [uv](https://docs.astral.sh/uv/), run the
 synthetic example in a fresh directory.
 
 ```sh
@@ -17,6 +21,9 @@ uv run python main.py processed
 The example writes `processed/` and checks the reopened steel density against
 the original selection. To inspect the saved run in Python, use the same
 environment.
+
+The base installation includes `common-analysis inspect processed`. From a checkout,
+use `uv run common-analysis inspect processed`.
 
 ```python
 import common_analysis as ca
@@ -33,8 +40,11 @@ before replacing an existing run.
 
 ## Working with large files
 
-There is no end-to-end streaming API yet. If a multi-TB source contains a
-small history of interest, select or reduce it in the external reader before
+> [!WARNING]
+> End-to-end streaming is not supported. Validation, conversion and writing
+> can require the retained history to fit in memory.
+
+If a multi-TB source contains a small history of interest, select or reduce it in the external reader before
 passing it to the adapter. Reopening a run loads all coordinates for
 validation. Applying a schema and writing a run each materialise the full
 history. See [memory use](docs/concepts.md#memory-use) and the
@@ -42,16 +52,23 @@ history. See [memory use](docs/concepts.md#memory-use) and the
 
 ## Documentation
 
+- [Cookbook](docs/examples/cookbook.md), [changelog](CHANGELOG.md) and [MIT licence](LICENSE.md)
 - [Quickstart](docs/quickstart.md) and [data contract](docs/concepts.md)
 - [Reader adapters](docs/guides/readers.md) and [UCNS3D integration example](docs/guides/ucns3d.md)
 - [Units, processing and plotting](docs/examples/runnable.md)
 - [Development and test data](docs/guides/development.md)
 
 Run `uv run --group docs mkdocs serve` to browse the examples and generated API
-reference locally. The test suite uses synthetic inputs. Real solver parity
-and multi-TB performance still need verification.
+reference locally.
+
+> [!WARNING]
+> The test suite uses synthetic inputs. Real solver parity and multi-TB
+> performance have not been verified.
 
 Related projects in the Common Tools suite include
 [common-models](https://github.com/ejb90/common-models) for geometry and
 materials and [common-qa](https://github.com/ejb90/common-qa) for run
-comparisons. Direct QA export remains on the [roadmap](hydro-analysis/docs/roadmap.md).
+comparisons.
+
+> [!NOTE]
+> Direct export to common-qa is not supported.

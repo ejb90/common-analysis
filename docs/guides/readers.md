@@ -2,7 +2,13 @@
 
 Pass two callables to `LegacyReader(parser, adapter)`. The parser receives a `pathlib.Path` and returns a Python object. The adapter turns that object into a validated `Run`. Keep private parsers and simulation files outside the repository.
 
+!!! warning "No built-in solver readers"
+    You must supply and validate the parser and adapter for your data. The CSV example below is application code, not a bundled reader.
+
 ## Large inputs
+
+!!! warning "No streaming pipeline"
+    The parser may select data at the source, but validation, conversion and writing are not end-to-end streaming operations. Representative multi-TB performance has not been verified.
 
 For a multi-TB source, first identify which data produce the history you need. For example, a solver may write a small timestep log alongside much larger spatial snapshots. Read the log directly if it contains the required quantities.
 
