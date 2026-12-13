@@ -11,6 +11,7 @@ Use `common_analysis` to turn simulation output into a labelled history. Select 
 | --- | --- |
 | Explore independent sampling grids | [Multiple histories](examples/runnable.md#multiple-histories-and-discovery) |
 | Select a material over a time range | [Material histories](examples/histories.md) |
+| Map solver fields and render a schema | [UCNS3D example](examples/ucns3d.md) |
 | Read a time-only CSV | [Time series](examples/runnable.md#time-only-csv-adapter) |
 | Convert units, smooth a series or plot observations | [Runnable examples](examples/runnable.md) |
 | Reopen a run or export a selection | [Files and formats](examples/files.md) |

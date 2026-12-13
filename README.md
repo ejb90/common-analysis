@@ -42,6 +42,9 @@ The [history](examples/history.py) and [CSV](examples/series.py) examples use
 temporary directories and can run repeatedly. See [files and formats](docs/examples/files.md)
 before replacing an existing run.
 
+Preview a synthetic UCNS3D restart with `uv run python examples/ucns3d.py`.
+The [reader schema](examples/ucns3d.toml) controls names, units and descriptions.
+
 ## Working with large files
 
 > [!WARNING]
@@ -58,7 +61,7 @@ history. See [memory use](docs/concepts.md#memory-use) and the
 
 - [Cookbook](docs/examples/cookbook.md), [changelog](CHANGELOG.md) and [MIT licence](LICENSE.md)
 - [Quickstart](docs/quickstart.md) and [data contract](docs/concepts.md)
-- [Reader adapters](docs/guides/readers.md) and [UCNS3D integration example](docs/guides/ucns3d.md)
+- [Reader adapters](docs/guides/readers.md) and [UCNS3D example and TOML schema](docs/examples/ucns3d.md)
 - [Units, processing and plotting](docs/examples/runnable.md)
 - [Development and test data](docs/guides/development.md)
 

@@ -17,6 +17,8 @@ Use `uv run --group docs mkdocs serve` for local previews. The development group
 !!! warning "Validation coverage"
     Tests use synthetic data. Parity with real solver output and representative large-file performance have not been verified.
 
+See the [local UCNS3D integration test](ucns3d.md#test-against-a-local-run) to compare a saved run against the external reader.
+
 ## Test data
 
 Keep small synthetic inputs and independently calculated expectations in version control. Generate larger fixtures deterministically with fixed seeds in temporary directories. Keep private parsers, credentials, large datasets and actual simulation outputs in external storage with access controls.

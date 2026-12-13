@@ -76,4 +76,4 @@ The example assumes known units and complete values. Define how your parser hand
 4. Keep backing buffers valid for later scans and writes. If a parser closes a memory map or HDF5 resource, copy any dependent data into owned buffers first.
 5. Write and reopen the run without the parser. Compare keys and values against an [independent reference](development.md#test-data), including shuffled rows, irregular times and missing observations.
 
-See the [UCNS3D example](ucns3d.md) for a code-specific integration.
+See the [UCNS3D example](../examples/ucns3d.md) for a code-specific integration.

@@ -1,117 +1,57 @@
-# UCNS3D integration example
+# UCNS3D adapter contract
 
-!!! warning "External integration required"
-    These illustrative patterns require external parsers and have not been validated against real UCNS3D output. The package provides the [adapter interface](readers.md), but no UCNS3D parser or spatial dataset type. The example module names must be replaced with your own implementations.
+The [runnable example](../examples/ucns3d.md) pairs `ucns3d_reader.read_run`
+with the `adapt` function in `examples/ucns3d.py` using `ca.LegacyReader`.
+The simulation reader and optional reduction remain external to the package.
 
-A UCNS3D snapshot may consist of a `PAR_<step>.pvtu` manifest and `OUT_<step>_<partition>.vtu` pieces. Keep points, connectivity, cell types and arrays with their mesh in the external reader. Use a time series for solver diagnostics and a material history for validated material-level reductions. Mesh cells and probe locations are separate coordinate types.
+## Inputs and outputs
 
-## Read and export timestep history
+| Reader output | Saved history | Rules |
+| --- | --- | --- |
+| `raw.history` | `timesteps_001`, `timesteps_002`, … | Preserve input order. A repeated or decreasing time starts a new segment. Each row supplies `time`, `step` and `dt`. |
+| `raw.snapshots` | `snapshot_index` | Map each step to the PVTU `TimeValue` and number of referenced pieces. Missing, non-finite or duplicate snapshot times fail validation. |
+| Selected snapshots, opt-in | `material_history` | The companion adapter reduces each step to two observations using the VTU piece times. |
 
-The external reader’s `read_history` returns timestep records with `step`, `time` and `dt`. An adapter can pass these into `common_analysis.TimeSeries`, supplying the coordinate and quantity units and descriptions. The parser must be available on the Python import path. This example uses `unknown` units because the input alone does not establish them; replace those labels after checking the solver configuration.
+Empty input collections produce no dataset. The example needs at least one
+history or snapshot. The reader can also return probe tables, reduced data,
+error rows and timings. The example leaves those out because it has no mapping
+for their columns. Coordinates, connectivity and cell arrays stay with the
+mesh. A material ID does not identify an individual cell or a probe.
 
-```python
-from pathlib import Path
+## Declare units and meanings
 
-import common_analysis as ca
-import pyarrow as pa
-import pyarrow.csv as csv
-import pyarrow.dataset as ds
-from ucns3d_reader import read_history
+The [TOML schema](../examples/ucns3d.md#declare-the-reader-schema) is the
+authority for names, labels and descriptions. It has no dependency on solver
+input files. Structural checks cover the field layout, dtypes and valid
+coordinates. They cannot determine a physical unit or the identity of a gas.
+Use `unknown` for an unspecified unit. The optional Pint conversion layer
+requires interpretable, compatible units.
 
+## Optional area integral
 
-def parse_latest_segment(path):
-    records = read_history(path)
-    if not records:
-        raise ValueError("No timestep records found")
-    # Start a new segment when simulation time restarts or repeats.
-    starts = [0] + [
-        i
-        for i in range(1, len(records))
-        if records[i]["time"] <= records[i - 1]["time"]
-    ]
-    return records[starts[-1] :]
+The companion `export_species_history.adapt(snapshots, time_units=..., integral_units=...)`
+returns a material history with an `integral` quantity, `species_1` and
+`species_2` IDs, and an `assumptions` metadata string. The example remaps
+these IDs to the two TOML material labels and records the mapping in run metadata.
 
+Use this reduction only for non-overlapping triangular or quadrilateral
+cells in the XY plane when `rho vf1` and `rho vf2` are cell-average partial
+densities. Each result is the sum of cell area times the corresponding
+field, without a second volume-fraction factor. If your fields represent
+intrinsic densities, use a different reduction. The companion checks
+geometry and consistent piece timestamps. A check that the fields sum to
+total density can support the interpretation, but cannot establish units.
 
-def adapt_history(records):
-    table = pa.table(
-        {
-            "time": pa.array([r["time"] for r in records], type=pa.float64()),
-            "step": pa.array([r["step"] for r in records], type=pa.int64()),
-            "dt": pa.array([r["dt"] for r in records], type=pa.float64()),
-        }
-    )
-    history = ca.TimeSeries(
-        ds.dataset(table),
-        time_units="unknown",
-        quantities={
-            "step": ca.Field("1", "Solver iteration number"),
-            "dt": ca.Field("unknown", "Time step size"),
-        },
-    )
-    return ca.Run(history, {"source": "UCNS3D history.txt", "segment": "last"})
+PVTU manifest and VTU piece times may have different printed precision.
+The adapter keeps these grids separate and performs no nearest-time join.
 
+## Test against a local run
 
-reader = ca.LegacyReader(parser=parse_latest_segment, adapter=adapt_history)
-run = ca.read(Path("/path/to/run/history.txt"), reader=reader)
-run.write("processed-timesteps", format="parquet")
-
-restored = ca.open("processed-timesteps")
-timestep = restored["time_series"]["dt"]
-print(restored["time_series"].time_units, timestep.units, timestep.description)
-csv.write_csv(timestep.to_arrow(), "timestep-size.csv")
+```sh
+PYTHONPATH=/path/to/ucns3d-reader UCNS3D_RUN=/path/to/run \
+    uv run pytest -q -m integration tests/test_ucns3d.py
 ```
 
-The framework Parquet store preserves the coordinate units, field labels and run metadata. The selected CSV is a flat export and does not carry those labels. `TimeSeries` requires finite, unique times. This example explicitly selects the last segment after a repeated or decreasing time; earlier segments are not included. Adapt this policy to preserve or separately export every segment when needed. Rows are not sorted or interpolated.
-
-## Build a material history
-
-Use this adapter only after reducing solver output to verified material observations. Supply your own `read_ucns3d_material_rows` function returning aligned records with `time`, `material` and `mass_per_depth`. The example assumes seconds and kg/m. Check the solver configuration and field definitions before applying these units.
-
-```python
-import common_analysis as ca
-import pyarrow as pa
-import pyarrow.dataset as ds
-from my_adapter import read_ucns3d_material_rows
-
-
-def adapt_ucns3d(rows):
-    table = pa.table(
-        {
-            "time": pa.array([row["time"] for row in rows], type=pa.float64()),
-            "material": pa.array([row["material"] for row in rows], type=pa.string()),
-            "mass_per_depth": pa.array(
-                [row["mass_per_depth"] for row in rows], type=pa.float64()
-            ),
-        }
-    )
-    history = ca.Dataset(
-        ds.dataset(table),
-        time_units="s",  # only if verified for this run
-        quantities={"mass_per_depth": ca.Field("kg/m", "Material mass per unit depth")},
-    )
-    return ca.Run(history, {"source": "UCNS3D", "reduction": "2D area integral"})
-
-
-reader = ca.LegacyReader(parser=read_ucns3d_material_rows, adapter=adapt_ucns3d)
-run = ca.read("/path/to/ucns3d/run", reader=reader)
-run.write("processed-ucns3d", format="parquet")
-```
-
-One possible reduction for a two-dimensional simulation is to integrate each species' cell-average partial density over cell area, yielding mass per unit out-of-plane depth. This is valid only if the fields really are partial densities, the geometry and units are known, and partition cells do not overlap. For example, names such as `rho vf1` and `rho vf2` alone do not establish their meaning or physical species. Check those assumptions against UCNS3D and the run configuration, preserve piece timestamps, and reject duplicate or inconsistent times rather than silently combining them.
-
-## Reopen and export standardised data
-
-Once the run is stored, reopen it without either external module. Export one selected material to CSV with PyArrow. Keep the Parquet run for its units and metadata.
-
-```python
-import common_analysis as ca
-import pyarrow.csv as csv
-
-run = ca.open("processed-ucns3d")
-quantity = run["material_history"]["mass_per_depth"].sel(material="species_1")
-print(quantity.units)
-selected = quantity.to_arrow().sort_by("time")
-csv.write_csv(selected, "species-1.csv")
-```
-
-See [files and formats](../examples/files.md) for storage and export options.
+This compares the reopened rows with the external reader's original log and
+snapshot index. It checks transport and segmentation. Independent scientific
+validation requires a separate reference for the case.

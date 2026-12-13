@@ -1,0 +1,27 @@
+# Source labels only. Replace "unknown" with your own units when known.
+time_units = "unknown"  # history.txt and VTK TimeValue
+materials = ["species_1", "species_2"]  # rho vf1, rho vf2 in that order
+
+[step]
+dtype = "int64"
+name = "step"
+units = "1"
+description = "Solver iteration"
+
+[dt]
+dtype = "float64"
+name = "dt"
+units = "unknown"
+description = "Timestep size"
+
+[pieces]
+dtype = "int64"
+name = "pieces"
+units = "1"
+description = "VTU partition count"
+
+[integral]
+dtype = "float64"
+name = "integral"
+units = "unknown"
+description = "XY area integral of the declared partial density"

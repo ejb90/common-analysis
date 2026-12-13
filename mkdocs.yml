@@ -45,13 +45,14 @@ nav:
   - Command line: cli.md
   - Examples:
       - Cookbook: examples/cookbook.md
+      - UCNS3D reader and schema: examples/ucns3d.md
       - Runnable scripts: examples/runnable.md
       - Material histories: examples/histories.md
       - Files and formats: examples/files.md
       - Other data structures: examples/structures.md
   - Developer guide:
       - Adding readers: guides/readers.md
-      - UCNS3D example: guides/ucns3d.md
+      - UCNS3D adapter contract: guides/ucns3d.md
       - Development: guides/development.md
   - API reference: reference/index.md
 plugins:

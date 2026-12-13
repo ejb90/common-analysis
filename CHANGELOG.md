@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a [UCNS3D reader example](docs/examples/ucns3d.md) with a TOML input schema, restart handling and terminal and HTML previews.
 - Preserved integer and half-precision data through range selection and reductions. Means now accumulate exactly and round once to float64. Unsafe numerical conversions raise `NumericalError`. See [numerical precision](docs/concepts.md#numerical-precision).
 - Added custom locations for the manifest, metadata and Parquet files. Forced replacement checks every file before installing staged output.
 - Schema 1.3 stores multiple named histories with verified coordinate summaries. Use `read_manifest` for a preview and `open` for validation. See [multiple histories](docs/examples/runnable.md#multiple-histories-and-discovery).
