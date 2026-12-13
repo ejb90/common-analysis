@@ -9,6 +9,7 @@ Use `common_analysis` to turn simulation output into a labelled history. Select 
 
 | Goal | Guide |
 | --- | --- |
+| Explore independent sampling grids | [Multiple histories](examples/runnable.md#multiple-histories-and-discovery) |
 | Select a material over a time range | [Material histories](examples/histories.md) |
 | Read a time-only CSV | [Time series](examples/runnable.md#time-only-csv-adapter) |
 | Convert units, smooth a series or plot observations | [Runnable examples](examples/runnable.md) |
@@ -18,10 +19,10 @@ Use `common_analysis` to turn simulation output into a labelled history. Select 
 
 ## Scope and limits
 
-Each run contains one material history or one time-only series. You provide a parser and adapter for raw simulation output; the package stores processed runs in its own Parquet layout.
+A run groups named material histories and time-only series. You provide a parser and adapter for raw simulation output; the package stores processed runs in its own Parquet layout.
 
 !!! warning "Unsupported data and operations"
-    Spatial fields, general multidimensional datasets, multiple histories in one run, joins and interpolation are not supported. Keep [spatial fields and separate sampling grids](examples/structures.md) in their original structures.
+    Spatial fields, general multidimensional datasets, joins and interpolation are not supported. Keep [spatial fields and separate sampling grids](examples/structures.md) in their original structures.
 
 !!! warning "Memory and validation"
     End-to-end streaming is not supported. The retained history must fit in memory for conversion and writing; see [memory use](concepts.md#memory-use). Tests use synthetic data; real solver output and multi-TB performance have not been verified.

@@ -2,7 +2,7 @@
 
 Read simulation histories through a Python adapter, select observations by time
 or material, and save a Parquet run that you can reopen without the original
-parser. Each run contains one material history or one time-only series. The package
+parser. A run groups named material histories and time-only series. The package
 provides selection, unit conversion, basic processing and Parquet storage;
 you supply the parser for your simulation output.
 
@@ -33,6 +33,10 @@ density = run["material_history"]["density"].sel(material="steel")
 print(density.to_arrow().sort_by("time").to_pydict())
 print(ca.reduce_time(density, "max"))  # {'steel': 7800.0} in kg/m³
 ```
+
+Use `ca.read_manifest("processed")["datasets"]` to preview stored summaries without opening Parquet. Use `run.datasets` and `run.summary()` after opening to explore verified histories.
+
+Run `uv run python examples/multiple_histories.py` to [combine independent time grids](docs/examples/runnable.md#multiple-histories-and-discovery).
 
 The [history](examples/history.py) and [CSV](examples/series.py) examples use
 temporary directories and can run repeatedly. See [files and formats](docs/examples/files.md)

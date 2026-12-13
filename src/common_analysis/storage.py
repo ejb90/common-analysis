@@ -1,4 +1,4 @@
-"""Version 1 stores a single Parquet file with a copy of the manifest."""
+"""Store one identified Parquet file per history and validate against a shared manifest."""
 
 import hashlib
 import json
@@ -13,11 +13,21 @@ import pyarrow as pa
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
-from .errors import StorageError
-from .model import DIMENSIONS, Dataset, Field, Run, TimeSeries
+from .errors import StorageError, ValidationError
+from .model import (
+    DIMENSIONS,
+    DataPath,
+    Dataset,
+    Field,
+    History,
+    Run,
+    TimeSeries,
+    _validate_names,
+)
 
-type Paths = tuple[Path, Path, Path]
-VERSION = "1.2"
+type Paths = tuple[Path, ...]
+VERSION = "1.3"
+DATASET_KEY = b"hydro.dataset"
 FILE = "material_history.parquet"
 KEY = b"hydro.manifest"
 
@@ -30,56 +40,51 @@ def _reference(root: Path, target: Path) -> str:
     return Path(os.path.relpath(target.absolute(), root.absolute())).as_posix()
 
 
-def _manifest(
-    history: Dataset | TimeSeries,
-    root: Path,
-    paths: Paths,
-    metadata: bytes,
-    *,
-    legacy: bool = False,
-) -> dict:
-    is_series = isinstance(history, TimeSeries)
-    name = "time_series" if is_series else "material_history"
-    filename = _reference(root, paths[2])
+def _dataset_spec(history: History, filename: str, version: str) -> dict:
     coordinates = {"time": {"units": history.time_units, "dtype": "float64"}}
     if history.source_time_units is not None:
         coordinates["time"]["source_units"] = history.source_time_units
-    if not is_series:
+    if isinstance(history, Dataset):
         coordinates["material"] = {"dtype": "string"}
-    legacy_version = (
-        "1.1"
-        if history.source_time_units is not None
-        or any(f.display_name or f.source_name for f in history.quantities.values())
-        else "1.0"
-    )
-    binding = (
-        {}
-        if legacy
-        else {
-            "manifest_path": _reference(root, paths[0]),
-            "metadata_path": _reference(root, paths[1]),
-            "metadata_sha256": hashlib.sha256(metadata).hexdigest(),
-        }
-    )
     return {
-        "schema_version": legacy_version if legacy else VERSION,
-        **binding,
-        "datasets": {
+        "path": filename,
+        "format": "parquet",
+        "dimensions": list(history.dimensions),
+        "coordinates": coordinates,
+        "quantities": {
             name: {
-                "path": filename,
-                "format": "parquet",
-                "dimensions": ["time"] if is_series else list(DIMENSIONS),
-                "coordinates": coordinates,
-                "quantities": {
-                    name: {
-                        **{k: v for k, v in asdict(field).items() if v is not None},
-                        "dtype": _dtype(history[name].dtype),
-                    }
-                    for name, field in history.quantities.items()
-                },
+                **{k: v for k, v in asdict(field).items() if v is not None},
+                "dtype": _dtype(history[name].dtype),
             }
+            for name, field in history.quantities.items()
+        },
+        **({"summary": history.summary()} if version == VERSION else {}),
+    }
+
+
+def _manifest(
+    run: Run, root: Path, paths: Paths, metadata: bytes, version: str = VERSION
+) -> dict:
+    result = {
+        "schema_version": version,
+        "datasets": {
+            name: _dataset_spec(run[name], _reference(root, path), version)
+            for name, path in zip(run.datasets, paths[2:], strict=True)
         },
     }
+    if version in ("1.2", VERSION):
+        result.update(
+            manifest_path=_reference(root, paths[0]),
+            metadata_path=_reference(root, paths[1]),
+            metadata_sha256=hashlib.sha256(metadata).hexdigest(),
+        )
+    else:
+        history = run.history
+        rich = history.source_time_units is not None or any(
+            f.display_name or f.source_name for f in history.quantities.values()
+        )
+        result["schema_version"] = "1.1" if rich else "1.0"
+    return result
 
 
 def _replace(stage: Path, path: Path) -> None:
@@ -88,12 +93,18 @@ def _replace(stage: Path, path: Path) -> None:
         raise FileExistsError(path)
     files = list(path.iterdir())
     names = {item.name for item in files}
-    if names not in (
-        {"metadata.json", "manifest.json", filename}
-        for filename in (FILE, "time_series.parquet")
-    ) or any(item.is_symlink() or not item.is_file() for item in files):
+    if not {"manifest.json", "metadata.json"} <= names or any(
+        item.is_symlink() or not item.is_file() for item in files
+    ):
         raise FileExistsError(f"Refusing to replace unrecognised directory {path}")
-    open_run(path)
+    existing = open_run(path)
+    expected = {
+        "metadata.json",
+        "manifest.json",
+        *(f"{name}.parquet" for name in existing.datasets),
+    }
+    if names != expected:
+        raise FileExistsError(f"Refusing to replace unrecognised directory {path}")
     backup = Path(mkdtemp(dir=path.parent, prefix=f".{path.name}.backup-"))
     try:
         path.replace(backup)
@@ -123,15 +134,24 @@ def _paths(
     *,
     manifest_path: str | Path | None,
     metadata_path: str | Path | None,
-    data_path: str | Path | None,
-    data_default: str,
-) -> tuple[Path, Path, Path]:
+    data_path: DataPath | None,
+    names: tuple[str, ...],
+) -> Paths:
+    locations: dict[str, str | Path] = {}
+    if isinstance(data_path, (str, Path)):
+        if len(names) != 1:
+            raise StorageError("Multiple datasets require a mapping of data paths")
+        locations[names[0]] = data_path
+    elif data_path is not None:
+        if set(data_path) != set(names):
+            raise StorageError("Provide one data path for each dataset")
+        locations.update(data_path)
     paths = (
         _file_path(root, manifest_path, "manifest.json"),
         _file_path(root, metadata_path, "metadata.json"),
-        _file_path(root, data_path, data_default),
+        *(_file_path(root, locations.get(name), f"{name}.parquet") for name in names),
     )
-    if len({p.resolve() for p in paths}) != 3:
+    if len({p.resolve() for p in paths}) != len(paths):
         raise StorageError("Manifest, metadata and data paths must be distinct")
     return paths
 
@@ -140,19 +160,23 @@ def _stage(
     run: Run, root: Path, targets: Paths, staged: Paths, *, replacing: bool
 ) -> None:
     metadata = json.dumps(dict(run.metadata), indent=2).encode()
-    manifest = _manifest(run.history, root, targets, metadata)
+    manifest = _manifest(run, root, targets, metadata)
     encoded = json.dumps(manifest, indent=2).encode()
     staged[0].write_bytes(encoded)
     staged[1].write_bytes(metadata)
-    table = run.history.source.to_table()
-    pq.write_table(
-        table.replace_schema_metadata({**(table.schema.metadata or {}), KEY: encoded}),
-        staged[2],
-    )
-    del table
+    for name, path in zip(run.datasets, staged[2:], strict=True):
+        table = run[name].source.to_table()
+        tags = {
+            **(table.schema.metadata or {}),
+            KEY: encoded,
+            DATASET_KEY: name.encode(),
+        }
+        pq.write_table(table.replace_schema_metadata(tags), path)
+        del table
     result = _load(root, targets, staged, _read_manifest(staged[0]))
     if replacing:
-        result.history.source.to_table().validate(full=True)
+        for history in result.histories.values():
+            history.source.to_table().validate(full=True)
 
 
 def _identity(path: Path) -> tuple[int, int, int, int]:
@@ -167,15 +191,14 @@ def _write_files(
     force: bool,
     manifest_path: str | Path | None,
     metadata_path: str | Path | None,
-    data_path: str | Path | None,
+    data_path: DataPath | None,
 ) -> None:
-    default = "time_series.parquet" if isinstance(run.history, TimeSeries) else FILE
     targets = _paths(
         root,
         manifest_path=manifest_path,
         metadata_path=metadata_path,
         data_path=data_path,
-        data_default=default,
+        names=run.datasets,
     )
     if root.is_symlink():
         raise FileExistsError(root)
@@ -190,11 +213,20 @@ def _write_files(
             )
         originals = [_identity(p) for p in targets]
         manifest = _read_manifest(targets[0])
-        if manifest["schema_version"] != VERSION:
+        if manifest["schema_version"] not in (VERSION, "1.2"):
             raise StorageError(
                 "Cannot replace unbound legacy files. Write to fresh paths first."
             )
-        _load(root, targets, targets, manifest)
+        if set(manifest["datasets"]) != set(run.datasets):
+            raise StorageError("Custom replacement must keep the same dataset names")
+        old_targets = _paths(
+            root,
+            manifest_path=manifest_path,
+            metadata_path=metadata_path,
+            data_path=data_path,
+            names=tuple(manifest["datasets"]),
+        )
+        _load(root, old_targets, old_targets, manifest)
     for target in targets:
         target.parent.mkdir(parents=True, exist_ok=True)
     staging: list[Path] = []
@@ -205,7 +237,7 @@ def _write_files(
     try:
         for target in targets:
             staging.append(Path(mkdtemp(prefix=".common-analysis-", dir=target.parent)))
-        staged = (staging[0] / "new", staging[1] / "new", staging[2] / "new")
+        staged = tuple(folder / "new" for folder in staging)
         backups = [folder / "old" for folder in staging]
         _stage(run, root, targets, staged, replacing=all(present))
         for i, target in enumerate(targets):
@@ -247,7 +279,7 @@ def write(
     force: bool = False,
     manifest_path: str | Path | None = None,
     metadata_path: str | Path | None = None,
-    data_path: str | Path | None = None,
+    data_path: DataPath | None = None,
 ) -> None:
     if any(p is not None for p in (manifest_path, metadata_path, data_path)):
         return _write_files(
@@ -263,10 +295,13 @@ def write(
     path.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=path.parent) as tmp:
         stage = Path(tmp)
-        filename = (
-            "time_series.parquet" if isinstance(run.history, TimeSeries) else FILE
+        files = _paths(
+            stage,
+            manifest_path=None,
+            metadata_path=None,
+            data_path=None,
+            names=run.datasets,
         )
-        files = (stage / "manifest.json", stage / "metadata.json", stage / filename)
         _stage(run, stage, files, files, replacing=path.exists())
         if path.exists() or path.is_symlink():
             if not force:
@@ -296,21 +331,33 @@ def _json(data: bytes, path: Path) -> dict:
 def _read_manifest(manifest_file: Path) -> dict:
     _regular(manifest_file)
     manifest = _json(manifest_file.read_bytes(), manifest_file)
-    if manifest.get("schema_version") not in (
-        VERSION,
-        "1.0",
-        "1.1",
-    ):
+    if manifest.get("schema_version") not in (VERSION, "1.2", "1.1", "1.0"):
         raise StorageError(
-            f"Unsupported schema version. Expected 1.0, 1.1 or {VERSION}"
+            f"Unsupported schema version. Expected 1.0 through {VERSION}"
         )
-    datasets = manifest.get("datasets", {})
-    if not isinstance(datasets, dict) or set(datasets) not in (
+    datasets = manifest.get("datasets")
+    if not isinstance(datasets, dict) or not all(
+        isinstance(spec, dict) for spec in datasets.values()
+    ):
+        raise StorageError("Invalid datasets in manifest")
+    try:
+        _validate_names(tuple(datasets))
+    except ValidationError as exc:
+        raise StorageError(f"Invalid datasets in manifest: {exc}") from exc
+    if manifest["schema_version"] != VERSION and set(datasets) not in (
         {"material_history"},
         {"time_series"},
     ):
-        raise StorageError("Invalid datasets in manifest")
+        raise StorageError("Invalid datasets in legacy manifest")
     return manifest
+
+
+def read_manifest(path: str | Path, *, manifest_path: str | Path | None = None) -> dict:
+    """Read only the manifest. Use open() to verify its contents against the data."""
+    root = Path(path)
+    if root.is_symlink():
+        raise StorageError(f"Run directory is a symlink: {root}")
+    return _read_manifest(_file_path(root, manifest_path, "manifest.json"))
 
 
 def open_run(
@@ -318,34 +365,23 @@ def open_run(
     *,
     manifest_path: str | Path | None = None,
     metadata_path: str | Path | None = None,
-    data_path: str | Path | None = None,
+    data_path: DataPath | None = None,
 ) -> Run:
     """Open a saved run; individual file paths may be absolute or relative to path."""
     root = Path(path)
-    if root.is_symlink():
-        raise StorageError(f"Run directory is a symlink: {root}")
-    manifest_file = _file_path(root, manifest_path, "manifest.json")
-    manifest = _read_manifest(manifest_file)
-    name = next(iter(manifest["datasets"]))
+    manifest = read_manifest(root, manifest_path=manifest_path)
     paths = _paths(
         root,
         manifest_path=manifest_path,
         metadata_path=metadata_path,
         data_path=data_path,
-        data_default="time_series.parquet" if name == "time_series" else FILE,
+        names=tuple(manifest["datasets"]),
     )
     return _load(root, paths, paths, manifest)
 
 
-def _load(root: Path, targets: Paths, files: Paths, manifest: dict) -> Run:
-    # Staged files live beside their final destinations. Validate recorded
-    # references against the intended paths without following manifest input.
-    _, metadata_file, data_file = files
-    _regular(metadata_file)
+def _read_history(name: str, data_file: Path, manifest: dict) -> History:
     _regular(data_file)
-    metadata = metadata_file.read_bytes()
-    datasets = manifest["datasets"]
-    name = next(iter(datasets))
     try:
         source = ds.dataset([str(data_file)], format="parquet")
         embedded = (source.schema.metadata or {}).get(KEY)
@@ -353,12 +389,10 @@ def _load(root: Path, targets: Paths, files: Paths, manifest: dict) -> Run:
             raise StorageError("Manifest disagrees with embedded Parquet schema")
         if (
             manifest["schema_version"] == VERSION
-            and manifest.get("metadata_sha256") != hashlib.sha256(metadata).hexdigest()
+            and (source.schema.metadata or {}).get(DATASET_KEY) != name.encode()
         ):
-            raise StorageError(f"Metadata digest mismatch for {metadata_file}")
+            raise StorageError(f"Parquet dataset identity mismatch for {name!r}")
         spec = manifest["datasets"][name]
-        if not isinstance(spec["path"], str) or not spec["path"]:
-            raise StorageError("Invalid data path in manifest")
         fields = {
             name: Field(
                 info["units"],
@@ -371,22 +405,38 @@ def _load(root: Path, targets: Paths, files: Paths, manifest: dict) -> Run:
         }
         time = spec["coordinates"]["time"]
         units = time["units"]
-        history = (TimeSeries if name == "time_series" else Dataset)(
-            source, units, fields, time.get("source_units")
-        )
-        expected = _manifest(
-            history,
-            root,
-            targets,
-            metadata,
-            legacy=manifest["schema_version"] != VERSION,
-        )
-        if expected != manifest:
-            raise StorageError(
-                "Manifest does not match Parquet columns, file paths or supported layout"
-            )
-        return Run(history, _json(metadata, metadata_file))
+        if spec["dimensions"] == ["time"]:
+            return TimeSeries(source, units, fields, time.get("source_units"))
+        if spec["dimensions"] == list(DIMENSIONS):
+            return Dataset(source, units, fields, time.get("source_units"))
+        raise StorageError(f"Unsupported dimensions for {name!r}")
     except StorageError:
         raise
     except (KeyError, AttributeError, TypeError, ValueError, pa.ArrowException) as exc:
-        raise StorageError(f"Invalid {name} run at {root}: {exc}") from exc
+        raise StorageError(f"Invalid {name} at {data_file}: {exc}") from exc
+
+
+def _load(root: Path, targets: Paths, files: Paths, manifest: dict) -> Run:
+    # Never follow a path supplied by a manifest. Compare against the paths
+    # selected by the caller, even when reading staged replacements.
+    _regular(files[1])
+    metadata = files[1].read_bytes()
+    version = manifest["schema_version"]
+    if (
+        version in (VERSION, "1.2")
+        and manifest.get("metadata_sha256") != hashlib.sha256(metadata).hexdigest()
+    ):
+        raise StorageError(f"Metadata digest mismatch for {files[1]}")
+    histories = {
+        name: _read_history(name, file, manifest)
+        for name, file in zip(manifest["datasets"], files[2:], strict=True)
+    }
+    try:
+        run = Run(histories, _json(metadata, files[1]))
+    except ValidationError as exc:
+        raise StorageError(f"Invalid run at {root}: {exc}") from exc
+    if _manifest(run, root, targets, metadata, version) != manifest:
+        raise StorageError(
+            "Manifest does not match Parquet columns, summaries, file paths or supported layout"
+        )
+    return run

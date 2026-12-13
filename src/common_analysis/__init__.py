@@ -16,6 +16,7 @@ from .model import Dataset, Field, Quantity, Run, TimeSeries, TimeSeriesQuantity
 from .processing import between, moving_average, plot, reduce_time
 from .schema import Schema, Variable
 from .storage import open_run as open
+from .storage import read_manifest
 
 __all__ = [
     "AnalysisError",
@@ -38,6 +39,7 @@ __all__ = [
     "open",
     "plot",
     "read",
+    "read_manifest",
     "reduce_time",
 ]
 

@@ -2,7 +2,7 @@
 
 ## Choose a layout
 
-A `Run` pairs scalar simulation metadata with one history. Choose the layout by the keys that uniquely identify each observation.
+A `Run` pairs scalar simulation metadata with one or more named histories. Choose the layout by the keys that uniquely identify each observation.
 
 | Observations | Access | Type | Unique key |
 | --- | --- | --- | --- |
@@ -11,8 +11,30 @@ A `Run` pairs scalar simulation metadata with one history. Choose the layout by 
 
 Both layouts store each quantity in a numeric column. For example, `history["density"]` returns a view with a name, units, description, Arrow dtype and dimensions. Calling `to_arrow()` returns the coordinate columns and the selected quantity.
 
-!!! warning "One history per run"
-    Multiple datasets, spatial fields, general multidimensional arrays, joins and interpolation are not supported. See [other data structures](examples/structures.md).
+These are the default names for `Run(history, metadata)`. To choose your own
+names or combine multiple histories of either layout, pass
+`Run(datasets={"material_history": materials, "global_history": energy}, metadata=metadata)`.
+Names may contain ASCII letters, digits, underscores and hyphens, cannot start
+with a hyphen and must be distinct ignoring case. The two default names are
+reserved for their respective layouts.
+
+Use `run.datasets` for the names, `run.histories` for the read-only mapping and
+`run[name]` for a specific history. The shortcut `run.history` requires exactly
+one dataset. See [a complete example](examples/runnable.md#multiple-histories-and-discovery).
+
+## Discovery costs
+
+| Query | Work performed |
+| --- | --- |
+| `ca.read_manifest(path)` | Reads only the JSON manifest and checks its basic structure. No verification against Parquet or metadata. |
+| `ca.open(path)` | Checks all files, scans each history’s coordinates and verifies saved summaries. |
+| `print(run)`, `print(history)`, `print(quantity)`, `run.summary()`, `history.summary()` | Uses cached counts, names and schema information. No data scan. |
+| `history.quantity_names`, `n_quantities`, `n_times`, `n_observations`, `time_range` | Cached for both layouts. Material histories also cache `materials` and `n_materials`. |
+| `history.times`, `quantity.times`, `quantity.time_range` | Reads coordinates on demand, respecting any selection. Times are sorted and unique. An empty selection has range `None`. |
+
+Ranges describe observed rows, including null measurements. The Python range
+is a tuple in stored units. Structured summaries use JSON-compatible lists.
+Printed previews show at most six entries per collection.
 
 ## Coordinates and missing data
 
@@ -72,7 +94,7 @@ A multi-TB source can contain a small history. If the source format allows it, h
 | Call `sel()` | A filter expression. This step defers the quantity scan. |
 | Call `to_arrow()` | The selected rows and projected columns as an Arrow table. |
 | Reduce, filter, smooth or plot | The selected table and working data such as sorted rows. |
-| Call `write()` | The complete table. [Forced replacement](examples/files.md#replacing-a-processed-run) also reads the staged output for validation. |
+| Call `write()` | One complete history table at a time. [Forced replacement](examples/files.md#replacing-a-processed-run) also reads the staged output for validation. |
 
 Means use Python integers for exact accumulation, which costs more CPU than a native floating-point sum. Moving windows add and remove each sample at most once. For wide windows, a second cursor reads outgoing values from the selected table to bound temporary storage.
 

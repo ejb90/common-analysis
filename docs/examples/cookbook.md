@@ -2,12 +2,43 @@
 
 Run the [quickstart](../quickstart.md) to create `processed/`. Run the following snippets in order in one Python session.
 
-## Find the quantities and their units
+## Inspect a run without opening Parquet
 
 ```python
 import common_analysis as ca
 
+manifest = ca.read_manifest("processed")
+for name, entry in manifest["datasets"].items():
+    print(name, entry["dimensions"], list(entry["quantities"]))
+    if "summary" in entry:
+        print(entry["summary"]["time_range"], entry["coordinates"]["time"]["units"])
+```
+
+The quickstart reports a range of `[0.0, 0.35]` seconds. Older manifests lack
+summaries. For verified values, open the run and inspect the cached summaries.
+
+## Find available histories, materials and times
+
+```python
 run = ca.open("processed")
+print(run)
+print(run.summary())
+assert run.datasets == ("material_history",)
+history = run["material_history"]
+print(history)
+assert history.materials == ("air", "steel")
+assert history.n_observations == 5
+assert history.n_times == 3
+assert history.times == (0.0, 0.1, 0.35)
+assert history["density"].sel(material="air").time_range == (0.0, 0.1)
+```
+
+Printing uses cached information. The last two assertions scan coordinates.
+For a second sampling grid, see [multiple histories](runnable.md#multiple-histories-and-discovery).
+
+## Find the quantities and their units
+
+```python
 history = run["material_history"]
 for name, field in history.quantities.items():
     print(name, field.units, history[name].dtype)

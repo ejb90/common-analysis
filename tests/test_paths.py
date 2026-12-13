@@ -182,6 +182,7 @@ def test_legacy_custom_read_requires_fresh_destination(tmp_path):
     spec = json.loads(manifest.read_bytes())
     for key in ("metadata_sha256", "manifest_path", "metadata_path"):
         del spec[key]
+    del spec["datasets"]["material_history"]["summary"]
     spec["schema_version"] = "1.0"
     manifest.write_text(json.dumps(spec))
     storage.pq.write_table(

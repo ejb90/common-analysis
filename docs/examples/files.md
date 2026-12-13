@@ -30,11 +30,11 @@ print(restored.metadata)
 print(restored["material_history"]["density"].to_arrow())
 ```
 
-The output directory contains `manifest.json`, `metadata.json` and either `material_history.parquet` or `time_series.parquet`. New writes use version 1.2. Readers also accept plain 1.0 runs and 1.1 runs with display names and source provenance. Each embeds the manifest in the Parquet schema under `hydro.manifest`; reopening checks it against the sidecar and physical schema. Keep the directory intact. `common_analysis.open` reads this layout, not arbitrary Parquet files.
+The output directory contains `manifest.json`, `metadata.json` and one `<dataset>.parquet` per history. New writes use version 1.3. Each file carries the shared manifest under `hydro.manifest` and its own name under `hydro.dataset`. Opening checks the name, schema and coordinate summary for every history. See [multiple histories](runnable.md#multiple-histories-and-discovery). Keep the directory intact. `common_analysis.open` reads this layout, not arbitrary Parquet files.
 
-Each of the three files must be a regular file. The reader rejects symlinks and directories in their place, reads exactly one Parquet file and ignores unrelated neighbours. It never expands wildcards.
+Each file must be a regular file. The reader rejects symlinks and directories in their place, reads one Parquet file per dataset and ignores unrelated neighbours. It never expands wildcards.
 
-Version 1.2 records all three paths relative to the run directory and a SHA-256 digest of the metadata bytes. Move the files together, preserving relative paths. Even reformatting the metadata changes its digest. To change metadata, construct a new `Run` with the updated mapping and write it through the API. Earlier readers cannot open 1.2 files.
+Versions 1.2 and 1.3 record file paths relative to the run directory and a SHA-256 digest of the metadata bytes. Move the files together, preserving relative paths. Even reformatting the metadata changes its digest. To change metadata, construct a new `Run` with the updated mapping and write it through the API. This reader accepts single-history runs from 1.0 through 1.2 and computes their summaries when opened. Earlier readers cannot open 1.3 runs.
 
 ### Choosing file paths
 
@@ -53,12 +53,27 @@ run.write("my-run", **paths)
 restored = common_analysis.open("my-run", **paths)
 ```
 
+For multiple histories, omit `data_path` to use the standard names or pass a complete mapping. For the two histories in the [runnable example](runnable.md#multiple-histories-and-discovery), use
+
+```python
+import common_analysis as ca
+
+paths = {
+    "material_history": "arrays/material.parquet",
+    "global_history": "arrays/global.parquet",
+}
+run.write("split-run", data_path=paths)
+restored = ca.open("split-run", data_path=paths)
+```
+
+Custom replacement requires the same dataset names and paths. To add or remove histories, write to fresh paths or replace a standard directory.
+
 Each path must identify a different file. Existing files are refused by default.
-With `force=True`, either all three files must be absent or they must form a readable version 1.2 run at the recorded paths. Reopen older custom runs and write them to fresh paths first. An incomplete
+With `force=True`, either all files must be absent or they must form a readable version 1.2 or 1.3 run at the recorded paths. Reopen older custom runs and write them to fresh paths first. An incomplete
 set, directories, and symlinks are refused. Custom files are staged beside their
 destinations and replacement is rolled back if installation fails. Because files may
 be in separate directories or filesystems, readers must not access the run during a
-replacement: the three file changes are not a single atomic operation.
+replacement: the file changes are not a single atomic operation.
 
 To inspect the embedded manifest without loading the observation columns, read the Parquet schema.
 

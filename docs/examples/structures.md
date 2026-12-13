@@ -1,9 +1,9 @@
 # Data structures beyond material histories
 
-A run supports a [time-only series or a material history](../concepts.md#choose-a-layout). Use the following examples to decide whether an input maps to either layout or needs a separate representation.
+A run supports any combination of [time-only series and material histories](../concepts.md#choose-a-layout). Use the following examples to decide whether an input maps to either layout or needs a separate representation.
 
 !!! warning "Supported layouts"
-    Only time-only series and material histories are supported. General dense and sparse multidimensional datasets, spatial fields and multiple datasets per run are not available.
+    Only time-only series and material histories are supported. General dense and sparse multidimensional datasets and spatial fields are not available.
 
 ## Dense low-dimensional grids
 
@@ -19,4 +19,4 @@ A field such as `pressure(time, y, x)` has a different coordinate structure from
 
 ## Different sampling grids
 
-A global time series and a material history, or two quantities sampled at different times, cannot safely share the current table without an explicit alignment policy. Keep them separate; interpolation, joins, and multiple datasets within a run are not supported. See [reader development](../guides/readers.md) for validation and extension steps.
+A global time series and a material history, or two quantities sampled at different times, cannot safely share the current table without an explicit alignment policy. Store them as [separate histories within one run](runnable.md#multiple-histories-and-discovery). Joins and interpolation remain explicit work for the caller. See [reader development](../guides/readers.md) for validation and extension steps.

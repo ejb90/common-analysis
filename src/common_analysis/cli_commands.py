@@ -23,12 +23,16 @@ def inspect(path: Path) -> None:
         run = ca.open(path)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise click.ClickException(str(exc)) from exc
-    console = Console()
-    console.print(f"Dataset: {type(run.history).__name__}")
-    table = Table("Quantity", "Units", "Description")
-    for name, field in run.history.quantities.items():
-        table.add_row(name, field.units, field.description)
-    console.print(table)
+    console = Console(markup=False)
+    for dataset, history in run.histories.items():
+        console.print(f"Dataset: {dataset} {history.dimensions}")
+        console.print(
+            f"{history.n_observations} observations, time range {history.time_range} {history.time_units}"
+        )
+        table = Table("Quantity", "Units", "Description")
+        for name, field in history.quantities.items():
+            table.add_row(name, field.units, field.description)
+        console.print(table)
     if run.metadata:
         console.print("Metadata:")
         for key, value in run.metadata.items():

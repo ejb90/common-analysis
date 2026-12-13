@@ -3,13 +3,17 @@
 Import the package with `import common_analysis as ca`. Use `ca.read` for raw output and `ca.open` for an existing [Parquet run](../examples/files.md#parquet).
 
 !!! warning "API scope"
-    Raw input requires a caller-supplied parser. Runs contain one time-only series or material history, and `Run.write` supports the framework Parquet layout only. See [scope and limits](../index.md#scope-and-limits).
+    Raw input requires a caller-supplied parser. Runs contain named time-only series or material histories, and `Run.write` supports the framework Parquet layout only. See [scope and limits](../index.md#scope-and-limits).
 
 ## Reading and storage
 
 ::: common_analysis.read
 
 ::: common_analysis.LegacyReader
+
+See [discovery costs](../concepts.md#discovery-costs) and the [multi-history example](../examples/runnable.md#multiple-histories-and-discovery).
+
+::: common_analysis.read_manifest
 
 ::: common_analysis.open
 

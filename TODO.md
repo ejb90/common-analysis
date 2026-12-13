@@ -6,7 +6,7 @@ Design the CLI around runs already saved in the standard common-analysis format.
 Decide separately whether and how a future CLI should load raw solver readers.
 
 - [x] Inspect saved metadata, dataset type, quantities and units.
-- [ ] Show dimensions and time range. Render bracketed unit labels literally.
+- [x] Show dimensions and time range. Render bracketed unit labels literally.
 - [ ] Validate a saved run and report structural errors and missing optional dependencies clearly.
 - [ ] Convert a saved run to a selected output format, with explicit destination and overwrite options. Install format-specific dependencies through extras.
 - [ ] Select quantities, materials and time ranges; calculate summaries or export selections.

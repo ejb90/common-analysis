@@ -109,9 +109,17 @@ class Schema:
                     raise ValidationError(f"Reserved or conflicting name {label!r}")
                 seen.add(label)
 
-    def apply(self, run: Run, *, convert: bool = False) -> Run:
-        """Validate the adapter's output and materialise a new run in canonical units."""
-        history = run.history
+    def apply(
+        self, run: Run, *, convert: bool = False, dataset: str | None = None
+    ) -> Run:
+        """Convert one history, preserving its name and all other histories."""
+        if dataset is None:
+            if len(run.datasets) != 1:
+                raise ValidationError(
+                    "Specify dataset= when applying a schema to multiple histories"
+                )
+            dataset = run.datasets[0]
+        history = run[dataset]
         if history.source_time_units is not None:
             raise ValidationError(
                 "Apply a schema only once to preserve source provenance"
@@ -149,4 +157,4 @@ class Schema:
         result = type(history)(
             ds.dataset(pa.table(columns)), self.time_units, fields, history.time_units
         )
-        return Run(result, run.metadata)
+        return Run({**run.histories, dataset: result}, run.metadata)

@@ -37,4 +37,4 @@ print(ca.reduce_time(density, "max"))  # {'steel': 7799.0}
 
 Both endpoints are included. The maximum comes from the two selected observations. The earlier value of 7800 kg/m³ falls outside the window.
 
-Next, [build a history from columns](examples/histories.md), [try unit conversion and plotting](examples/runnable.md) or [connect your own parser](guides/readers.md). For large inputs, check [memory use](concepts.md#memory-use) first.
+Next, [inspect saved summaries](examples/cookbook.md), [combine two histories](examples/runnable.md#multiple-histories-and-discovery), [build a history from columns](examples/histories.md), [try unit conversion and plotting](examples/runnable.md) or [connect your own parser](guides/readers.md). For large inputs, check [memory use](concepts.md#memory-use) first.

@@ -1,6 +1,6 @@
 # Development
 
-Run from the repository root with Python 3.12 or newer. CI tests Python 3.12, 3.13 and 3.14, running the synthetic suite including both example scripts, the headless plot and a combined statement and branch coverage gate of 85%.
+Run from the repository root with Python 3.12 or newer. CI tests Python 3.12, 3.13 and 3.14, running the synthetic suite including the example scripts, the headless plot and a combined statement and branch coverage gate of 85%.
 
 ```sh
 uv sync --locked --group docs --extra plot
