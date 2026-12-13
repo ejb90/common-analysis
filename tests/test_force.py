@@ -74,4 +74,6 @@ def test_refuse_linked_contents(tmp_path, run):
     with pytest.raises(FileExistsError):
         run.write(path, force=True)
     assert sidecar.is_symlink()
-    assert ca.open(path).metadata == run.metadata
+    with pytest.raises(ca.StorageError, match="regular file"):
+        ca.open(path)
+    assert saved.read_bytes() == sidecar.read_bytes()

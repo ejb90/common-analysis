@@ -6,6 +6,7 @@ from typing import TypedDict
 import pyarrow as pa
 import pyarrow.dataset as ds
 
+from .errors import ValidationError
 from .model import Dataset, Field, Run, Scalar
 
 
@@ -67,11 +68,11 @@ def adapt(raw: Output) -> Run:
     fields = {}
     for name, measurement in raw["measurements"].items():
         if name in columns:
-            raise ValueError(f"Reserved coordinate name {name!r}")
+            raise ValidationError(f"Reserved coordinate name {name!r}")
         fields[name] = Field(measurement["units"], measurement["description"])
         columns[name] = measurement["values"]
     for name, values in columns.items():
         if len(values) != len(raw["time"]):
-            raise ValueError(f"Length mismatch for {name} against time")
+            raise ValidationError(f"Length mismatch for {name} against time")
     history = Dataset(ds.dataset(pa.table(columns)), raw["time_units"], fields)
     return Run(history, raw["metadata"])

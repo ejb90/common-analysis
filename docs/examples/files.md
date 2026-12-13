@@ -10,7 +10,8 @@
 | [Zarr](#zarr) | External parser | No built-in exporter | Depends on the parser or external exporter |
 | [Arrow IPC](#arrow-ipc) | External parser | Export an Arrow table with PyArrow | Include schema metadata explicitly when needed |
 
-Input formats are supplied by a caller's parser; `common_analysis` does not discover or automatically decode them. See [adding readers](../guides/readers.md) for the parser and adapter interface. `Run.write` currently supports only the framework's Parquet layout.
+!!! warning "Format support"
+    Raw input requires a caller-supplied parser; formats are not discovered or decoded automatically. `Run.write` supports only the framework’s Parquet layout. Other exports require external tools and may lose metadata. See [adding readers](../guides/readers.md).
 
 ## Parquet
 
@@ -29,7 +30,35 @@ print(restored.metadata)
 print(restored["material_history"]["density"].to_arrow())
 ```
 
-The output directory contains `manifest.json`, `metadata.json` and either `material_history.parquet` or `time_series.parquet`. Version 1.0 covers plain runs. Version 1.1 adds display names and source provenance. Each embeds the manifest in the Parquet schema under `hydro.manifest`; reopening checks it against the sidecar and physical schema. Keep the directory intact. `common_analysis.open` reads this layout, not arbitrary Parquet files.
+The output directory contains `manifest.json`, `metadata.json` and either `material_history.parquet` or `time_series.parquet`. New writes use version 1.2. Readers also accept plain 1.0 runs and 1.1 runs with display names and source provenance. Each embeds the manifest in the Parquet schema under `hydro.manifest`; reopening checks it against the sidecar and physical schema. Keep the directory intact. `common_analysis.open` reads this layout, not arbitrary Parquet files.
+
+Each of the three files must be a regular file. The reader rejects symlinks and directories in their place, reads exactly one Parquet file and ignores unrelated neighbours. It never expands wildcards.
+
+Version 1.2 records all three paths relative to the run directory and a SHA-256 digest of the metadata bytes. Move the files together, preserving relative paths. Even reformatting the metadata changes its digest. To change metadata, construct a new `Run` with the updated mapping and write it through the API. Earlier readers cannot open 1.2 files.
+
+### Choosing file paths
+
+The Python API can place each file separately. Relative paths are resolved against
+the run directory; absolute paths are used directly. Supply the same paths when
+reopening the run. The manifest records the data path relative to the run directory,
+but the reader does not automatically follow that path: pass `data_path` explicitly.
+
+```python
+paths = {
+    "manifest_path": "sidecars/schema.json",
+    "metadata_path": "sidecars/run.json",
+    "data_path": "arrays/history.parquet",
+}
+run.write("my-run", **paths)
+restored = common_analysis.open("my-run", **paths)
+```
+
+Each path must identify a different file. Existing files are refused by default.
+With `force=True`, either all three files must be absent or they must form a readable version 1.2 run at the recorded paths. Reopen older custom runs and write them to fresh paths first. An incomplete
+set, directories, and symlinks are refused. Custom files are staged beside their
+destinations and replacement is rolled back if installation fails. Because files may
+be in separate directories or filesystems, readers must not access the run during a
+replacement: the three file changes are not a single atomic operation.
 
 To inspect the embedded manifest without loading the observation columns, read the Parquet schema.
 
@@ -64,6 +93,10 @@ The framework uses Python’s standard-library [`json` module](https://docs.pyth
 ## HDF5
 
 Read code-specific HDF5 files with a caller-supplied parser and map their contents through an adapter. The package does not provide a generic HDF5 reader or exporter. A custom reader could use [h5py](https://docs.h5py.org/), which is not a package dependency.
+
+Install the dependencies needed by your own parser separately, for example
+`python -m pip install h5py`. Installing h5py does not add an HDF5 output format
+to `Run.write`.
 
 ## Zarr
 

@@ -1,18 +1,21 @@
 # Development
 
-Run from the repository root with Python 3.14. The CI test job runs the synthetic suite including both example scripts, the headless plot and a combined statement and branch coverage gate of 85%.
+Run from the repository root with Python 3.12 or newer. CI tests Python 3.12, 3.13 and 3.14, running the synthetic suite including both example scripts, the headless plot and a combined statement and branch coverage gate of 85%.
 
 ```sh
 uv sync --locked --group docs --extra plot
 uv run --extra plot pytest -q --cov
 uv run ruff check .
 uv run ruff format --check .
-uv run --extra plot ty check src examples main.py
+uv run --extra plot ty check --error-on-warning src examples main.py
 uv run --group docs mkdocs build --strict
 uv build
 ```
 
-Use `uv run --group docs mkdocs serve` for local previews. The development group includes Arrow type stubs and coverage tooling. Pint adds a unit registry and its parsing dependencies. NumPy handles vector conversions and rolling means. Only plotting needs Matplotlib.
+Use `uv run --group docs mkdocs serve` for local previews. The development group includes Arrow type stubs and coverage tooling. Pint adds a unit registry and its parsing dependencies. NumPy handles vector conversions and rolling means. The base installation includes Rich Click. Matplotlib is optional for plotting.
+
+!!! warning "Validation coverage"
+    Tests use synthetic data. Parity with real solver output and representative large-file performance have not been verified.
 
 ## Test data
 

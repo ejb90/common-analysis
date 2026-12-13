@@ -18,6 +18,3 @@ wheels/
 /site/
 
 .coverage*
-
-# Original planning archive, extracted under hydro-analysis/
-/hydro-analysis-codex.zip

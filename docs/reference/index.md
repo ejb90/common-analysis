@@ -2,6 +2,9 @@
 
 Import the package with `import common_analysis as ca`. Use `ca.read` for raw output and `ca.open` for an existing [Parquet run](../examples/files.md#parquet).
 
+!!! warning "API scope"
+    Raw input requires a caller-supplied parser. Runs contain one time-only series or material history, and `Run.write` supports the framework Parquet layout only. See [scope and limits](../index.md#scope-and-limits).
+
 ## Reading and storage
 
 ::: common_analysis.read
@@ -41,3 +44,16 @@ Use `sel()` to build a filtered view and `to_arrow()` to execute the scan.
 ::: common_analysis.moving_average
 
 ::: common_analysis.plot
+
+## Handling errors
+
+Catch `ca.AnalysisError` for package-defined failures. To distinguish user input from a damaged run, catch the specific error first.
+
+| Exception | When to catch it | Also caught by |
+| --- | --- | --- |
+| `ca.ValidationError` | Invalid coordinates, metadata or selection arguments | `ValueError` |
+| `ca.UnitConversionError` | Unknown or incompatible units, or conversion without opt-in | `ca.ValidationError` |
+| `ca.SchemaTypeError` | Wrong declared or actual field type | `TypeError` |
+| `ca.StorageError` | Invalid saved layout, file type or content | `ValueError` |
+
+Filesystem failures such as `FileNotFoundError`, `FileExistsError` and `PermissionError` retain their standard types. Missing dataset and quantity keys raise `KeyError`. External parsers and numerical libraries can raise their own exceptions.

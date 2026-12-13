@@ -1,5 +1,7 @@
 """Eager operations on one selected quantity at a time."""
 
+from __future__ import annotations
+
 from collections.abc import Iterator
 from math import isfinite
 from typing import TYPE_CHECKING, Literal
@@ -8,6 +10,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from .errors import ValidationError
 from .model import Quantity, TimeSeriesQuantity
 
 if TYPE_CHECKING:
@@ -39,7 +42,7 @@ def reduce_time(
 ) -> dict[str | None, float | int | None]:
     """Reduce finite observations in stored units, keyed by material or None."""
     if operation not in ("min", "max", "mean"):
-        raise ValueError(f"Unsupported reduction {operation!r}")
+        raise ValidationError(f"Unsupported reduction {operation!r}")
     result = {}
     for key, group in _groups(q):
         values = group[q.name]
@@ -51,7 +54,7 @@ def reduce_time(
 def between(q: Series, low: float, high: float) -> pa.Table:
     """Select an inclusive value range in stored units, retaining input order."""
     if not isfinite(low) or not isfinite(high) or low > high:
-        raise ValueError("Expected finite ordered bounds")
+        raise ValidationError("Expected finite ordered bounds")
     table = q.to_arrow()
     values = pc.field(q.name)
     return table.filter((values >= low) & (values <= high))
@@ -60,7 +63,7 @@ def between(q: Series, low: float, high: float) -> pa.Table:
 def moving_average(q: Series, window: int) -> pa.Table:
     """Trailing sample mean. Incomplete or non-finite windows yield null."""
     if type(window) is not int or window < 1:
-        raise ValueError("Expected a positive integer window")
+        raise ValidationError("Expected a positive integer window")
     tables = []
     for _, group in _groups(q):
         values = group[q.name].cast(pa.float64()).to_numpy()
@@ -85,7 +88,14 @@ def moving_average(q: Series, window: int) -> pa.Table:
 def plot(q: Series, *, ax: Axes | None = None) -> Axes:
     """Draw observed samples on a Matplotlib axes without joining across gaps."""
     if ax is None:
-        from matplotlib import pyplot as plt
+        try:
+            from matplotlib import pyplot as plt
+        except ModuleNotFoundError as exc:
+            if exc.name != "matplotlib":
+                raise
+            raise ModuleNotFoundError(
+                'Plotting requires Matplotlib; install "common-analysis[plot]".'
+            ) from exc
 
         _, ax = plt.subplots()
     for key, group in _groups(q):

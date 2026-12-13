@@ -10,6 +10,7 @@ import pint
 import pyarrow as pa
 import pyarrow.dataset as ds
 
+from .errors import SchemaTypeError, UnitConversionError, ValidationError
 from .model import DIMENSIONS, Dataset, Field, Run, _label
 
 
@@ -29,7 +30,7 @@ def _unit(label: str):
         ArithmeticError,
         AssertionError,
     ) as exc:
-        raise ValueError(f"Invalid units {label!r}") from exc
+        raise UnitConversionError(f"Invalid units {label!r}") from exc
 
 
 def _convert(
@@ -37,14 +38,21 @@ def _convert(
 ) -> pa.ChunkedArray:
     start, end = _unit(source), _unit(target)
     if not start.is_compatible_with(end):
-        raise ValueError(f"Incompatible units {source!r} and {target!r}")
+        raise UnitConversionError(f"Incompatible units {source!r} and {target!r}")
     if start == end:
         return column
     if not convert:
-        raise ValueError(f"Conversion from {source} to {target} requires convert=True")
-    values = column.cast(pa.float64()).to_numpy()
-    with np.errstate(over="raise", invalid="raise"):
-        result = _registry().Quantity(values, start).to(end).magnitude
+        raise UnitConversionError(
+            f"Conversion from {source} to {target} requires convert=True"
+        )
+    try:
+        values = column.cast(pa.float64()).to_numpy()
+        with np.errstate(over="raise", invalid="raise"):
+            result = _registry().Quantity(values, start).to(end).magnitude
+    except (pint.PintError, ArithmeticError, ValueError) as exc:
+        raise UnitConversionError(
+            f"Cannot convert {source!r} to {target!r}: {exc}"
+        ) from exc
     return pa.chunked_array([pa.array(result, mask=column.is_null().to_numpy())])
 
 
@@ -62,11 +70,11 @@ class Variable:
         _unit(self.units)
         _label(self.display_name)
         if not isinstance(self.aliases, tuple) or not isinstance(self.description, str):
-            raise TypeError("Expected a tuple of aliases and a text description")
+            raise SchemaTypeError("Expected a tuple of aliases and a text description")
         if not isinstance(self.dtype, pa.DataType) or not (
             pa.types.is_integer(self.dtype) or pa.types.is_floating(self.dtype)
         ):
-            raise TypeError("Expected a numeric Arrow dtype")
+            raise SchemaTypeError("Expected a numeric Arrow dtype")
 
 
 @dataclass(frozen=True)
@@ -78,23 +86,25 @@ class Schema:
 
     def __post_init__(self) -> None:
         if not _unit(self.time_units).is_compatible_with(_unit("s")):
-            raise ValueError("Expected units of time")
+            raise UnitConversionError("Expected units of time")
         if not self.variables:
-            raise ValueError("Expected at least one variable")
+            raise ValidationError("Expected at least one variable")
         object.__setattr__(self, "variables", MappingProxyType(dict(self.variables)))
         seen = set(DIMENSIONS)
         for name, variable in self.variables.items():
             for label in (name, *variable.aliases):
                 _label(label)
                 if label in seen:
-                    raise ValueError(f"Reserved or conflicting name {label!r}")
+                    raise ValidationError(f"Reserved or conflicting name {label!r}")
                 seen.add(label)
 
     def apply(self, run: Run, *, convert: bool = False) -> Run:
         """Validate the adapter's output and materialise a new run in canonical units."""
         history = run.history
         if history.source_time_units is not None:
-            raise ValueError("Apply a schema only once to preserve source provenance")
+            raise ValidationError(
+                "Apply a schema only once to preserve source provenance"
+            )
         table = history.source.to_table()
         columns = {
             "time": _convert(
@@ -108,7 +118,7 @@ class Schema:
         for name, spec in self.variables.items():
             matches = remaining.intersection((name, *spec.aliases))
             if len(matches) != 1:
-                raise ValueError(
+                raise ValidationError(
                     f"Expected one source for {name!r}, found {sorted(matches)}"
                 )
             source = matches.pop()
@@ -116,13 +126,15 @@ class Schema:
             units = history.quantities[source].units
             values = _convert(table[source], units, spec.units, convert)
             if values.type != spec.dtype:
-                raise TypeError(f"{name} requires {spec.dtype}, got {values.type}")
+                raise SchemaTypeError(
+                    f"{name} requires {spec.dtype}, got {values.type}"
+                )
             columns[name] = values
             fields[name] = Field(
                 spec.units, spec.description, spec.display_name, source, units
             )
         if remaining:
-            raise ValueError(f"Unmapped quantities {sorted(remaining)}")
+            raise ValidationError(f"Unmapped quantities {sorted(remaining)}")
         result = type(history)(
             ds.dataset(pa.table(columns)), self.time_units, fields, history.time_units
         )

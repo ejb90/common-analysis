@@ -4,20 +4,32 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .errors import (
+    AnalysisError,
+    SchemaTypeError,
+    StorageError,
+    UnitConversionError,
+    ValidationError,
+)
 from .model import Dataset, Field, Quantity, Run, TimeSeries, TimeSeriesQuantity
 from .processing import between, moving_average, plot, reduce_time
 from .schema import Schema, Variable
 from .storage import open_run as open
 
 __all__ = [
+    "AnalysisError",
     "Dataset",
     "Field",
     "LegacyReader",
     "Quantity",
     "Run",
     "Schema",
+    "SchemaTypeError",
+    "StorageError",
     "TimeSeries",
     "TimeSeriesQuantity",
+    "UnitConversionError",
+    "ValidationError",
     "Variable",
     "between",
     "moving_average",
@@ -43,6 +55,6 @@ def read[T](
 ) -> Run:
     """Parse the entire source before adapting it."""
     if convert and schema is None:
-        raise ValueError("Conversion requires a schema")
+        raise ValidationError("Conversion requires a schema")
     run = reader.adapter(reader.parser(Path(source)))
     return run if schema is None else schema.apply(run, convert=convert)

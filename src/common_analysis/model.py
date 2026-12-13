@@ -1,5 +1,7 @@
 """One observed row per (time, material) key."""
 
+from __future__ import annotations
+
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from math import isfinite
@@ -11,13 +13,64 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
 
+from .errors import SchemaTypeError, ValidationError
+
 type Scalar = str | int | float | bool | None
 DIMENSIONS = ("time", "material")
 
 
 def _label(value: str) -> None:
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"Expected a non-empty name or units, got {value!r}")
+        raise ValidationError(f"Expected a non-empty name or units, got {value!r}")
+
+
+def _time_filter(
+    predicate: ds.Expression | None, time: float | slice | None
+) -> ds.Expression | None:
+    bounds = time if isinstance(time, slice) else slice(time, time)
+    if bounds.step is not None:
+        raise ValidationError("Time slices do not support a step")
+    for endpoint, lower in ((bounds.start, True), (bounds.stop, False)):
+        if endpoint is not None:
+            if not isfinite(endpoint):
+                raise ValidationError("Expected finite time bounds")
+            condition = (
+                ds.field("time") >= endpoint if lower else ds.field("time") <= endpoint
+            )
+            predicate = condition if predicate is None else predicate & condition
+    return predicate
+
+
+def _validated_keys(
+    history: Dataset | TimeSeries, dimensions: tuple[str, ...]
+) -> pa.Table:
+    _label(history.time_units)
+    if history.source_time_units is not None:
+        _label(history.source_time_units)
+    schema = history.source.schema
+    if not history.quantities or set(dimensions).intersection(history.quantities):
+        raise ValidationError("Expected quantities distinct from coordinates")
+    if sorted(schema.names) != sorted([*dimensions, *history.quantities]):
+        raise ValidationError("Columns must match coordinates and quantities exactly")
+    if schema.field("time").type != pa.float64() or (
+        "material" in dimensions and schema.field("material").type != pa.string()
+    ):
+        raise ValidationError("Expected float64 time and string material")
+    for name, field in history.quantities.items():
+        _label(name)
+        dtype = schema.field(name).type
+        if not isinstance(field, Field) or not (
+            pa.types.is_floating(dtype) or pa.types.is_integer(dtype)
+        ):
+            raise ValidationError(f"{name} requires a Field and numeric dtype")
+    keys = history.source.to_table(columns=list(dimensions))
+    times = keys["time"]
+    if times.null_count or pc.any(pc.invert(pc.is_finite(times))).as_py():
+        raise ValidationError("Time must be finite and non-null")
+    # Arrow hashes signed zeros separately even though filters match both.
+    return keys.set_column(
+        0, "time", pc.if_else(pc.equal(times, pa.scalar(0.0)), 0.0, times)
+    )
 
 
 @dataclass(frozen=True)
@@ -34,9 +87,9 @@ class Field:
             if value is not None:
                 _label(value)
         if (self.source_name is None) != (self.source_units is None):
-            raise ValueError("Supply both source name and units")
+            raise ValidationError("Supply both source name and units")
         if not isinstance(self.description, str):
-            raise TypeError("Description must be text")
+            raise SchemaTypeError("Description must be text")
 
 
 @dataclass(frozen=True)
@@ -58,25 +111,12 @@ class Quantity:
         self, *, material: str | None = None, time: float | slice | None = None
     ) -> Quantity:
         """Intersect labels. Time slices include both endpoints."""
-        conditions = []
+        predicate = self.predicate
         if material is not None:
             _label(material)
-            conditions.append(ds.field("material") == material)
-        if time is not None:
-            bounds = time if isinstance(time, slice) else slice(time, time)
-            if bounds.step is not None:
-                raise ValueError("Time slices do not support a step")
-            for endpoint in (bounds.start, bounds.stop):
-                if endpoint is not None and not isfinite(endpoint):
-                    raise ValueError("Expected finite time bounds")
-            if bounds.start is not None:
-                conditions.append(ds.field("time") >= bounds.start)
-            if bounds.stop is not None:
-                conditions.append(ds.field("time") <= bounds.stop)
-        predicate = self.predicate
-        for condition in conditions:
+            condition = ds.field("material") == material
             predicate = condition if predicate is None else predicate & condition
-        return replace(self, predicate=predicate)
+        return replace(self, predicate=_time_filter(predicate, time))
 
     def to_arrow(self) -> pa.Table:
         return self.source.to_table(
@@ -92,32 +132,9 @@ class Dataset:
     source_time_units: str | None = None
 
     def __post_init__(self) -> None:
-        _label(self.time_units)
-        if self.source_time_units is not None:
-            _label(self.source_time_units)
         object.__setattr__(self, "quantities", MappingProxyType(dict(self.quantities)))
-        schema = self.source.schema
-        if not self.quantities or set(DIMENSIONS).intersection(self.quantities):
-            raise ValueError("Expected quantities distinct from time and material")
-        if sorted(schema.names) != sorted([*DIMENSIONS, *self.quantities]):
-            raise ValueError("Columns must match coordinates and quantities exactly")
-        if (
-            schema.field("time").type != pa.float64()
-            or schema.field("material").type != pa.string()
-        ):
-            raise ValueError("Expected float64 time and string material")
-        for name, field in self.quantities.items():
-            _label(name)
-            dtype = schema.field(name).type
-            if not isinstance(field, Field) or not (
-                pa.types.is_floating(dtype) or pa.types.is_integer(dtype)
-            ):
-                raise ValueError(f"{name} requires a Field and numeric dtype")
-        keys = self.source.to_table(columns=list(DIMENSIONS))
-        times = keys["time"]
+        keys = _validated_keys(self, DIMENSIONS)
         materials: pa.ChunkedArray = keys["material"]
-        if times.null_count or pc.any(pc.invert(pc.is_finite(times))).as_py():
-            raise ValueError("Time must be finite and non-null")
         if (
             materials.null_count
             or pc.index(
@@ -125,13 +142,9 @@ class Dataset:
             ).as_py()
             >= 0
         ):
-            raise ValueError("Material IDs must be non-empty strings")
-        # Arrow hashes signed zeros separately, but equality filters match both.
-        keys = keys.set_column(
-            0, "time", pc.if_else(pc.equal(times, pa.scalar(0.0)), 0.0, times)
-        )
+            raise ValidationError("Material IDs must be non-empty strings")
         if keys.group_by(list(DIMENSIONS)).aggregate([]).num_rows != keys.num_rows:
-            raise ValueError(
+            raise ValidationError(
                 "Duplicate (time, material) key. Separate restart segments before reading."
             )
 
@@ -159,7 +172,7 @@ class Run:
             if type(value) not in (str, int, float, bool, type(None)) or (
                 isinstance(value, float) and not isfinite(value)
             ):
-                raise ValueError(f"Metadata {name} must be a finite JSON scalar")
+                raise ValidationError(f"Metadata {name} must be a finite JSON scalar")
 
     @overload
     def __getitem__(self, name: Literal["material_history"]) -> Dataset: ...
@@ -178,13 +191,28 @@ class Run:
         return self.history
 
     def write(
-        self, path: str | Path, *, format: str = "parquet", force: bool = False
+        self,
+        path: str | Path,
+        *,
+        format: str = "parquet",
+        force: bool = False,
+        manifest_path: str | Path | None = None,
+        metadata_path: str | Path | None = None,
+        data_path: str | Path | None = None,
     ) -> None:
+        """Write a run, optionally choosing individual file paths relative to path."""
         from .storage import write
 
         if format != "parquet":
-            raise ValueError(f"Unsupported format {format!r}")
-        write(self, Path(path), force=force)
+            raise ValidationError(f"Unsupported format {format!r}")
+        write(
+            self,
+            Path(path),
+            force=force,
+            manifest_path=manifest_path,
+            metadata_path=metadata_path,
+            data_path=data_path,
+        )
 
 
 @dataclass(frozen=True)
@@ -205,21 +233,7 @@ class TimeSeriesQuantity:
         return self.source.schema.field(self.name).type
 
     def sel(self, *, time: float | slice | None = None) -> TimeSeriesQuantity:
-        bounds = time if isinstance(time, slice) else slice(time, time)
-        if bounds.step is not None:
-            raise ValueError("Time slices do not support a step")
-        predicate = self.predicate
-        for endpoint, lower in ((bounds.start, True), (bounds.stop, False)):
-            if endpoint is not None:
-                if not isfinite(endpoint):
-                    raise ValueError("Expected finite time bounds")
-                condition = (
-                    ds.field("time") >= endpoint
-                    if lower
-                    else ds.field("time") <= endpoint
-                )
-                predicate = condition if predicate is None else predicate & condition
-        return replace(self, predicate=predicate)
+        return replace(self, predicate=_time_filter(self.predicate, time))
 
     def to_arrow(self) -> pa.Table:
         return self.source.to_table(columns=["time", self.name], filter=self.predicate)
@@ -235,30 +249,10 @@ class TimeSeries:
     source_time_units: str | None = None
 
     def __post_init__(self) -> None:
-        _label(self.time_units)
-        if self.source_time_units is not None:
-            _label(self.source_time_units)
         object.__setattr__(self, "quantities", MappingProxyType(dict(self.quantities)))
-        schema = self.source.schema
-        if not self.quantities or "time" in self.quantities:
-            raise ValueError("Expected quantities distinct from time")
-        if sorted(schema.names) != sorted(["time", *self.quantities]):
-            raise ValueError("Columns must match coordinates and quantities exactly")
-        if schema.field("time").type != pa.float64():
-            raise ValueError("Expected float64 time")
-        for name, field in self.quantities.items():
-            _label(name)
-            dtype = schema.field(name).type
-            if not isinstance(field, Field) or not (
-                pa.types.is_floating(dtype) or pa.types.is_integer(dtype)
-            ):
-                raise ValueError(f"{name} requires a Field and numeric dtype")
-        times = self.source.to_table(columns=["time"])["time"]
-        if times.null_count or pc.any(pc.invert(pc.is_finite(times))).as_py():
-            raise ValueError("Time must be finite and non-null")
-        normalised = pc.if_else(pc.equal(times, pa.scalar(0.0)), 0.0, times)
-        if len(pc.unique(normalised)) != len(times):
-            raise ValueError(
+        times = _validated_keys(self, ("time",))["time"]
+        if len(pc.unique(times)) != len(times):
+            raise ValidationError(
                 "Duplicate time. Separate restart segments before reading."
             )
 
