@@ -31,8 +31,8 @@ requires interpretable, compatible units.
 
 The companion `export_species_history.adapt(snapshots, time_units=..., integral_units=...)`
 returns a material history with an `integral` quantity, `species_1` and
-`species_2` IDs, and an `assumptions` metadata string. The example remaps
-these IDs to the two TOML material labels and records the mapping in run metadata.
+`species_2` IDs, and an `assumptions` metadata string. The adapter keeps the IDs supplied by the reduction.
+Use [problem overrides](../examples/ucns3d.md#label-materials-for-one-problem) for display names.
 
 Use this reduction only for non-overlapping triangular or quadrilateral
 cells in the XY plane when `rho vf1` and `rho vf2` are cell-average partial

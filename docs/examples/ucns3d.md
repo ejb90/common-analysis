@@ -36,7 +36,7 @@ This is the complete template used by the example.
 The table heading identifies the reader field. Edit `name` to rename the stored
 quantity. The adapter retains the source name and source units in the manifest.
 It checks the declared dtype against the reader output before writing.
-The two material labels correspond to `rho vf1` and `rho vf2`, in order.
+Material IDs come from the companion reduction for the selected problem.
 
 **Your schema supplies the units.** The adapter accepts any nonblank label,
 including solver-specific units. A declaration leaves every number unchanged.
@@ -92,6 +92,22 @@ uv run python examples/ucns3d.py /path/to/run \
 Omit `--steps` to reduce all snapshots. The flag only limits the material
 history. The snapshot index and timestep histories remain complete.
 See the [reader contract and reduction assumptions](../guides/ucns3d.md).
+
+## Label materials for one problem
+
+If the reduction reports `species_1` and you know this is the bubble,
+save the following in `labels.toml` and add `--overrides labels.toml` to the
+species command. The preview shows `species_1 (Bubble)`. The original ID
+stays in Parquet. Unknown IDs raise an error. Remove any old `materials`
+array from the reader schema.
+
+```toml
+[materials.species_1]
+display_name = "Bubble"
+```
+
+For names and properties from a second output file, see the
+[ALE reader example](ale.md).
 
 ## Inspect the result without the reader
 

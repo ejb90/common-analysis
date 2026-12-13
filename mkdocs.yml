@@ -45,6 +45,7 @@ nav:
   - Command line: cli.md
   - Examples:
       - Cookbook: examples/cookbook.md
+      - ALE material and region connectivity: examples/ale.md
       - UCNS3D reader and schema: examples/ucns3d.md
       - Runnable scripts: examples/runnable.md
       - Material histories: examples/histories.md

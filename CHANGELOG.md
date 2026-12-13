@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added [ALE connectivity](docs/examples/ale.md), labelled histories, reader composition and problem-specific TOML overrides. Format 1.4 stores an integrity-checked entity catalogue. Ordinary material and time histories still write 1.3.
+- UCNS3D preserves the IDs from the companion reduction. Move any custom material names out of the reader schema and into a separate overrides file.
+
 - Added a [UCNS3D reader example](docs/examples/ucns3d.md) with a TOML input schema, restart handling and terminal and HTML previews.
 - Preserved integer and half-precision data through range selection and reductions. Means now accumulate exactly and round once to float64. Unsafe numerical conversions raise `NumericalError`. See [numerical precision](docs/concepts.md#numerical-precision).
 - Added custom locations for the manifest, metadata and Parquet files. Forced replacement checks every file before installing staged output.

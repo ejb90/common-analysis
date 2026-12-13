@@ -5,6 +5,14 @@ Pass two callables to `LegacyReader(parser, adapter)`. The parser receives a `pa
 !!! warning "No built-in solver readers"
     You must supply and validate the parser and adapter for your data. The CSV example below is application code, not a bundled reader.
 
+## Multiple output files
+
+Use `ca.read(folder, readers=[read_history_file, read_problem_file])` when
+different outputs supply the observations and their meaning. Each callable
+receives a path. A problem reader can return a `Catalogue` directly or via
+`LegacyReader`. Join on stable string IDs, preserving any leading zeros.
+See [ALE connectivity](../examples/ale.md) for the complete workflow.
+
 ## Large inputs
 
 !!! warning "No streaming pipeline"

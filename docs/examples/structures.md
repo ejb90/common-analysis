@@ -1,9 +1,8 @@
 # Data structures beyond material histories
 
-A run supports any combination of [time-only series and material histories](../concepts.md#choose-a-layout). Use the following examples to decide whether an input maps to either layout or needs a separate representation.
-
-!!! warning "Supported layouts"
-    Only time-only series and material histories are supported. General dense and sparse multidimensional datasets and spatial fields are not available.
+Use [time-only and labelled histories](../concepts.md#choose-a-layout) for
+numeric observations indexed by time and zero or more string IDs. See
+[ALE connectivity](ale.md) for a sparse region and material example.
 
 ## Dense low-dimensional grids
 
@@ -11,7 +10,7 @@ A parser may return `times = [0.0, 0.1]`, `materials = ["steel", "air"]` and a d
 
 ## Sparse high-dimensional records
 
-A reaction tally might have coordinates `(time, cell, energy_bin, reaction)` and a value for only some combinations. Preserve observed coordinates, mesh identity, energy-bin edges and whether an absent entry means zero, missing or undefined. Do not expand to a Cartesian product or encode extra coordinates into material labels. General sparse coordinate tables and their fill semantics are not supported.
+A reaction tally might have coordinates `(time, cell, energy_bin, reaction)` and a value for only some combinations. Preserve observed coordinates, mesh identity, energy-bin edges and whether an absent entry means zero, missing or undefined. Do not expand to a Cartesian product or encode extra coordinates into material labels. Use `dimensions=("time", "cell", "energy_bin", "reaction")` with string IDs. Missing rows remain absent. Store mesh geometry and bin boundaries separately.
 
 ## Dense high-dimensional fields
 

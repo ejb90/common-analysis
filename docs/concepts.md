@@ -8,14 +8,16 @@ A `Run` pairs scalar simulation metadata with one or more named histories. Choos
 | --- | --- | --- | --- |
 | One row per material at each observed time | `run["material_history"]` | `Dataset` | `(time, material)` |
 | One row per observed time, such as solver step size | `run["time_series"]` | `TimeSeries` | `time` |
+| One row per recorded region and material at each time | `run["region_material_history"]` | `Dataset` | `(time, region, material)` |
+| One row per probe at each time | `run["probe_history"]` | `Dataset` | `(time, probe)` |
 
-Both layouts store each quantity in a numeric column. For example, `history["density"]` returns a view with a name, units, description, Arrow dtype and dimensions. Calling `to_arrow()` returns the coordinate columns and the selected quantity.
+All layouts store each quantity in a numeric column. For example, `history["density"]` returns a view with a name, units, description, Arrow dtype and dimensions. Calling `to_arrow()` returns the coordinate columns and the selected quantity.
 
 These are the default names for `Run(history, metadata)`. To choose your own
-names or combine multiple histories of either layout, pass
+names or combine multiple histories of different layouts, pass
 `Run(datasets={"material_history": materials, "global_history": energy}, metadata=metadata)`.
 Names may contain ASCII letters, digits, underscores and hyphens, cannot start
-with a hyphen and must be distinct ignoring case. The two default names are
+with a hyphen and must be distinct ignoring case. The names `material_history` and `time_series` are
 reserved for their respective layouts.
 
 Use `run.datasets` for the names, `run.histories` for the read-only mapping and
@@ -29,7 +31,7 @@ one dataset. See [a complete example](examples/runnable.md#multiple-histories-an
 | `ca.read_manifest(path)` | Reads only the JSON manifest and checks its basic structure. No verification against Parquet or metadata. |
 | `ca.open(path)` | Checks all files, scans each history’s coordinates and verifies saved summaries. |
 | `print(run)`, `print(history)`, `print(quantity)`, `run.summary()`, `history.summary()` | Uses cached counts, names and schema information. No data scan. |
-| `history.quantity_names`, `n_quantities`, `n_times`, `n_observations`, `time_range` | Cached for both layouts. Material histories also cache `materials` and `n_materials`. |
+| `history.quantity_names`, `n_quantities`, `n_times`, `n_observations`, `time_range` | Cached for all layouts. Material histories also cache `materials` and `n_materials`. |
 | `history.times`, `quantity.times`, `quantity.time_range` | Reads coordinates on demand, respecting any selection. Times are sorted and unique. An empty selection has range `None`. |
 
 Ranges describe observed rows, including null measurements. The Python range
@@ -38,10 +40,15 @@ Printed previews show at most six entries per collection.
 
 ## Coordinates and missing data
 
-- Use finite, non-null Arrow `float64` times. Positive and negative zero identify the same time. Use nonblank Arrow strings for stable material IDs.
+- Use finite, non-null Arrow `float64` times. Positive and negative zero identify the same time. Use nonblank Arrow strings for stable IDs on every non-time dimension.
 - Split restart segments into separate runs if keys repeat. Input rows may be shuffled. Sort explicitly for chronological output.
 - Align every quantity by its observed keys before constructing a table. Equal column lengths alone cannot establish alignment. Keep [different sampling grids](examples/structures.md#different-sampling-grids) separate.
 - Preserve absent rows, nulls, NaNs and zeros separately. If a material disappears, leave its later rows absent. A null measurement still belongs to an observed row.
+
+Declare categorical dimensions with `Dataset(..., dimensions=("time", "region", "material"))`.
+Use `history.labels` for observed IDs and `run.catalogue.entities` for all
+definitions. The [ALE example](examples/ale.md) separates static links from
+time-dependent observations.
 
 ## Units and metadata
 

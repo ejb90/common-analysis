@@ -1,8 +1,8 @@
 # common-analysis
 
 Read simulation histories through a Python adapter, select observations by time
-or material, and save a Parquet run that you can reopen without the original
-parser. A run groups named material histories and time-only series. The package
+or by material, region or probe, and save a Parquet run that you can reopen without the original
+parser. A run groups named labelled histories and time-only series. The package
 provides selection, unit conversion, basic processing and Parquet storage;
 you supply the parser for your simulation output.
 
@@ -41,6 +41,8 @@ Run `uv run python examples/multiple_histories.py` to [combine independent time 
 The [history](examples/history.py) and [CSV](examples/series.py) examples use
 temporary directories and can run repeatedly. See [files and formats](docs/examples/files.md)
 before replacing an existing run.
+
+Run `uv run python examples/ale.py` to [inspect material and region connectivity](docs/examples/ale.md) using separate history and problem readers.
 
 Preview a synthetic UCNS3D restart with `uv run python examples/ucns3d.py`.
 The [reader schema](examples/ucns3d.toml) controls names, units and descriptions.
