@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .errors import (
     AnalysisError,
+    NumericalError,
     SchemaTypeError,
     StorageError,
     UnitConversionError,
@@ -21,6 +22,7 @@ __all__ = [
     "Dataset",
     "Field",
     "LegacyReader",
+    "NumericalError",
     "Quantity",
     "Run",
     "Schema",

@@ -19,3 +19,7 @@ class UnitConversionError(ValidationError):
 
 class StorageError(AnalysisError, ValueError):
     """A saved run is invalid or inconsistent."""
+
+
+class NumericalError(AnalysisError, ArithmeticError):
+    """A calculation cannot safely produce the requested numeric result."""

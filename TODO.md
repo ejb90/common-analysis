@@ -25,7 +25,7 @@ Decide separately whether and how a future CLI should load raw solver readers.
 
 ## Analysis and interchange
 
-- [ ] Test dtype limits, overflow and precision in reductions and moving windows.
+- [x] Test dtype limits, overflow and precision in reductions and moving windows.
 - [ ] Define strict coordinate alignment for comparisons and derived fields.
 - [ ] Test common-qa ingestion against two synthetic runs with matching labels.
 - [ ] Evaluate CSV, SSV and JSON exports with documented metadata loss.

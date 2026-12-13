@@ -54,6 +54,7 @@ Catch `ca.AnalysisError` for package-defined failures. To distinguish user input
 | `ca.ValidationError` | Invalid coordinates, metadata or selection arguments | `ValueError` |
 | `ca.UnitConversionError` | Unknown or incompatible units, or conversion without opt-in | `ca.ValidationError` |
 | `ca.SchemaTypeError` | Wrong declared or actual field type | `TypeError` |
+| `ca.NumericalError` | Unsafe numeric conversion, unrepresentable floating range bound or non-finite arithmetic result from finite inputs | `ArithmeticError` |
 | `ca.StorageError` | Invalid saved layout, file type or content | `ValueError` |
 
 Filesystem failures such as `FileNotFoundError`, `FileExistsError` and `PermissionError` retain their standard types. Missing dataset and quantity keys raise `KeyError`. External parsers and numerical libraries can raise their own exceptions.

@@ -27,6 +27,36 @@ Supply a nonblank unit label for time and each quantity. A `Field` describes one
 
 Run metadata uses nonblank string keys and JSON scalar values. These can be strings, integers, finite floats, booleans or `None`. Keep nested structures outside the metadata.
 
+## Numerical precision
+
+Histories accept signed and unsigned 8, 16, 32 and 64-bit integers and
+`float16`, `float32` and `float64`. Selection, `between`, Arrow tables and
+Parquet round trips preserve the stored dtype. Text exports such as CSV do
+not record dtypes.
+
+| Operation | Precision and missing values |
+| --- | --- |
+| `between` | Compares integers in their original type, rounding fractional bounds inward. Floating comparisons use double precision. Only finite values inside the inclusive interval pass. |
+| `min` and `max` | Preserve exact integer extrema. Half-precision values widen to single precision for comparison. Results are Python integers or floats. |
+| `mean` | Sums finite samples exactly, then rounds the quotient once to a Python float (binary64). Each observation has equal weight. |
+| `moving_average` | Uses exact running sums and returns an Arrow `float64` column. Incomplete windows and windows containing null, NaN or infinity yield null. |
+
+All three reductions ignore nulls, NaNs and infinities. A group without finite
+samples returns `None`. Absent observations contribute no rows. Arithmetic
+operates on the values actually stored, so earlier rounding in a solver or
+parser cannot be undone.
+
+For example, the mean of `[1e16, 1.0, -1e16]` is approximately `0.3333333333333333`,
+and the mean of `[1e308, 1e308]` is `1e308`. The final binary64 result can
+still round, including to zero for very small magnitudes. Above `2**53`, pass
+integer thresholds as integers to distinguish consecutive counts. A mean
+can round to a neighbouring representable value even for a single count.
+
+Unit conversions that change scale or offset use float64 and Arrow's safe
+cast. Large integer inputs outside the guaranteed exact range can be rejected
+even if a particular integer is representable. Unsafe casts and unexpected
+non-finite conversion results raise [`NumericalError`](reference/index.md#handling-errors).
+
 ## Memory use
 
 !!! warning "No end-to-end streaming"
@@ -43,5 +73,7 @@ A multi-TB source can contain a small history. If the source format allows it, h
 | Call `to_arrow()` | The selected rows and projected columns as an Arrow table. |
 | Reduce, filter, smooth or plot | The selected table and working data such as sorted rows. |
 | Call `write()` | The complete table. [Forced replacement](examples/files.md#replacing-a-processed-run) also reads the staged output for validation. |
+
+Means use Python integers for exact accumulation, which costs more CPU than a native floating-point sum. Moving windows add and remove each sample at most once. For wide windows, a second cursor reads outgoing values from the selected table to bound temporary storage.
 
 Selecting after `read()` cannot reduce the original parser's memory use. A memory-mapped input can still lead to large allocations in the adapter or writer. Measure peak memory across the workflow before scaling up.

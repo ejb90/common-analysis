@@ -10,7 +10,12 @@ import pint
 import pyarrow as pa
 import pyarrow.dataset as ds
 
-from .errors import SchemaTypeError, UnitConversionError, ValidationError
+from .errors import (
+    NumericalError,
+    SchemaTypeError,
+    UnitConversionError,
+    ValidationError,
+)
 from .model import DIMENSIONS, Dataset, Field, Run, _label
 
 
@@ -49,10 +54,16 @@ def _convert(
         values = column.cast(pa.float64()).to_numpy()
         with np.errstate(over="raise", invalid="raise"):
             result = _registry().Quantity(values, start).to(end).magnitude
+    except (pa.ArrowInvalid, FloatingPointError, OverflowError) as exc:
+        raise NumericalError(
+            f"Unsafe conversion from {source!r} to {target!r}: {exc}"
+        ) from exc
     except (pint.PintError, ArithmeticError, ValueError) as exc:
         raise UnitConversionError(
             f"Cannot convert {source!r} to {target!r}: {exc}"
         ) from exc
+    if np.any(np.isfinite(values) & ~np.isfinite(result)):
+        raise NumericalError(f"Non-finite result converting {source!r} to {target!r}")
     return pa.chunked_array([pa.array(result, mask=column.is_null().to_numpy())])
 
 
