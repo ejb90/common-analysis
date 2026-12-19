@@ -1,5 +1,7 @@
 # common-analysis
 
+Part of the Common Tools suite. [common-tools](https://ejb90.github.io/common-tools/) · [common-analysis](https://ejb90.github.io/common-analysis/) · [common-models](https://ejb90.github.io/common-models/) · [common-qa](https://ejb90.github.io/common-qa/) · [common-workflows](https://ejb90.github.io/common-workflows/)
+
 Use `common_analysis` to turn simulation output into a labelled history. Select observations, calculate a peak or moving average, and save a Parquet run you can reopen without the source files or parser.
 
 [Get started](quickstart.md){ .md-button .md-button--primary }
