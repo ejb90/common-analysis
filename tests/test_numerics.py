@@ -81,9 +81,7 @@ def test_adjacent_large_integers(dtype, base):
     values = [base, base + 1, base + 2]
     q = series(dtype, values)["x"]
     assert ca.between(q, base + 1, base + 1)["x"].to_pylist() == [base + 1]
-    assert ca.between(q, np.uint64(base + 1), np.uint64(base + 1))["x"].to_pylist() == [
-        base + 1
-    ]
+    assert ca.between(q, np.uint64(base + 1), np.uint64(base + 1))["x"].to_pylist() == [base + 1]
     assert ca.between(q, 0, 10).num_rows == 0
     assert ca.reduce_time(q, "mean")[None] == reference(values)
     assert ca.moving_average(q, 2)["x"].to_pylist() == [
@@ -146,9 +144,7 @@ def test_cancellation_across_batches():
     ]
 
 
-@pytest.mark.parametrize(
-    "dtype,value", [(pa.uint64(), 2**63 + 1), (pa.float64(), 1e308)]
-)
+@pytest.mark.parametrize("dtype,value", [(pa.uint64(), 2**63 + 1), (pa.float64(), 1e308)])
 def test_unsafe_unit_conversion(dtype, value):
     run = ca.Run(series(dtype, [value]), {})
     schema = ca.Schema("s", {"x": ca.Variable("mm", pa.float64(), "Distance")})
@@ -185,9 +181,7 @@ def test_shuffled_materials_and_independent_windows():
 def test_mixed_exponents_against_rationals(dtype):
     rng = np.random.default_rng(504)
     info = np.finfo(dtype.to_pandas_dtype())
-    samples = np.ldexp(
-        rng.uniform(-1, 1, 80), rng.integers(info.minexp, info.maxexp, 80)
-    )
+    samples = np.ldexp(rng.uniform(-1, 1, 80), rng.integers(info.minexp, info.maxexp, 80))
     values = samples.astype(dtype.to_pandas_dtype()).tolist()
     q = series(dtype, values)["x"]
     assert ca.reduce_time(q, "mean")[None] == reference(values)

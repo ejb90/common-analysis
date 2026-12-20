@@ -14,9 +14,7 @@ def test_time_series_round_trip(tmp_path):
     )
     run = ca.read(
         "unused",
-        reader=ca.LegacyReader(
-            lambda _: table, lambda _: ca.Run(series, {"source": "test"})
-        ),
+        reader=ca.LegacyReader(lambda _: table, lambda _: ca.Run(series, {"source": "test"})),
     )
     run.write(tmp_path / "result")
     restored = ca.open(tmp_path / "result")

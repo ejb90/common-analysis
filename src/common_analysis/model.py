@@ -27,9 +27,7 @@ def _validate_names(names: tuple[str, ...]) -> None:
     if not names:
         raise ValidationError("A run needs at least one dataset")
     for name in names:
-        if not isinstance(name, str) or not re.fullmatch(
-            r"[A-Za-z0-9_][A-Za-z0-9_-]*", name
-        ):
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", name):
             raise ValidationError(f"Invalid dataset name: {name!r}")
     if len({name.lower() for name in names}) != len(names):
         raise ValidationError("Dataset names must be distinct ignoring case")
@@ -61,9 +59,7 @@ def _time_filter(
         if endpoint is not None:
             if not isfinite(endpoint):
                 raise ValidationError("Expected finite time bounds")
-            condition = (
-                ds.field("time") >= endpoint if lower else ds.field("time") <= endpoint
-            )
+            condition = ds.field("time") >= endpoint if lower else ds.field("time") <= endpoint
             predicate = condition if predicate is None else predicate & condition
     return predicate
 
@@ -97,9 +93,7 @@ def _validated_keys(history: _History, dimensions: tuple[str, ...]) -> pa.Table:
     if times.null_count or pc.any(pc.invert(pc.is_finite(times))).as_py():
         raise ValidationError("Time must be finite and non-null")
     # Arrow hashes signed zeros separately even though filters match both.
-    return keys.set_column(
-        0, "time", pc.if_else(pc.equal(times, pa.scalar(0.0)), 0.0, times)
-    )
+    return keys.set_column(0, "time", pc.if_else(pc.equal(times, pa.scalar(0.0)), 0.0, times))
 
 
 @dataclass(frozen=True)
@@ -157,23 +151,17 @@ class _Quantity:
         return _times(self._selected_times())
 
     def to_arrow(self) -> pa.Table:
-        return self.source.to_table(
-            columns=[*self.dimensions, self.name], filter=self.predicate
-        )
+        return self.source.to_table(columns=[*self.dimensions, self.name], filter=self.predicate)
 
 
 @dataclass(frozen=True, repr=False)
 class Quantity(_Quantity):
-    def sel(
-        self, *, time: float | slice | None = None, **labels: str | None
-    ) -> Quantity:
+    def sel(self, *, time: float | slice | None = None, **labels: str | None) -> Quantity:
         """Intersect coordinate IDs or unambiguous names. Time bounds are inclusive."""
         predicate = self.predicate
         for key, value in labels.items():
             if key not in self.dimensions[1:]:
-                raise ValidationError(
-                    f"Unknown coordinate {key!r} for {self.dimensions}"
-                )
+                raise ValidationError(f"Unknown coordinate {key!r} for {self.dimensions}")
             if value is None:
                 continue
             _label(value)
@@ -275,8 +263,7 @@ class Dataset(_History):
             )
         if self.dimensions != DIMENSIONS:
             result["labels"] = {
-                d: {"count": len(ids), "ids": list(ids[:32])}
-                for d, ids in self.labels.items()
+                d: {"count": len(ids), "ids": list(ids[:32])} for d, ids in self.labels.items()
             }
         return result
 
@@ -288,14 +275,9 @@ class Dataset(_History):
             column = keys[dim]
             if (
                 column.null_count
-                or pc.index(
-                    cast(pa.ChunkedArray, pc.utf8_trim_whitespace(column)), ""
-                ).as_py()
-                >= 0
+                or pc.index(cast(pa.ChunkedArray, pc.utf8_trim_whitespace(column)), "").as_py() >= 0
             ):
-                raise ValidationError(
-                    f"{dim.capitalize()} IDs must be non-empty strings"
-                )
+                raise ValidationError(f"{dim.capitalize()} IDs must be non-empty strings")
             labels[dim] = tuple(sorted(cast(list[str], pc.unique(column).to_pylist())))
         if keys.group_by(list(self.dimensions)).aggregate([]).num_rows != keys.num_rows:
             raise ValidationError(
@@ -303,18 +285,14 @@ class Dataset(_History):
             )
         object.__setattr__(self, "labels", MappingProxyType(labels))
 
-    def connections(
-        self, *, time: float | slice | None = None
-    ) -> tuple[Connection, ...]:
+    def connections(self, *, time: float | slice | None = None) -> tuple[Connection, ...]:
         """Observed (region, material) pairs. Includes zero and null measurements."""
         if not {"material", "region"} <= self.labels.keys():
             raise ValidationError("Connections require region and material dimensions")
         columns = ["region", "material"]
         rows = self.source.to_table(columns=columns, filter=_time_filter(None, time))
         pairs = rows.group_by(columns).aggregate([])
-        return tuple(
-            sorted((row["region"], row["material"]) for row in pairs.to_pylist())
-        )
+        return tuple(sorted((row["region"], row["material"]) for row in pairs.to_pylist()))
 
     def __getitem__(self, name: str) -> Quantity:
         field = self.quantities[name]
@@ -414,9 +392,7 @@ class Run:
         material = self.catalogue.resolve("material", material)
         return tuple(r for r, m in self.connections if m == material)
 
-    def with_overrides(
-        self, path: str | Path, *, allow_property_overrides: bool = False
-    ) -> Run:
+    def with_overrides(self, path: str | Path, *, allow_property_overrides: bool = False) -> Run:
         """Return a new run with problem-specific TOML overrides."""
         return Run(
             self.histories,
@@ -526,9 +502,7 @@ class TimeSeries(_History):
 
     def _validate(self, keys: pa.Table) -> None:
         if self.n_times != self.n_observations:
-            raise ValidationError(
-                "Duplicate time. Separate restart segments before reading."
-            )
+            raise ValidationError("Duplicate time. Separate restart segments before reading.")
 
     def __getitem__(self, name: str) -> TimeSeriesQuantity:
         field = self.quantities[name]

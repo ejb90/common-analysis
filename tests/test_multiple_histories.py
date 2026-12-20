@@ -87,9 +87,7 @@ def test_inspection_without_parquet(run, tmp_path):
     for p in path.glob("*.parquet"):
         p.rename(tmp_path / p.name)
     (path / "metadata.json").rename(tmp_path / "meta")
-    assert (
-        ca.read_manifest(path)["datasets"]["global_history"]["summary"]["n_times"] == 2
-    )
+    assert ca.read_manifest(path)["datasets"]["global_history"]["summary"]["n_times"] == 2
     assert saved.summary() == run.summary()
     assert "global_history" in repr(saved)
     assert "steel" in repr(saved["material_history"])
@@ -220,9 +218,7 @@ def test_old_runs(version, tmp_path):
     path = tmp_path / "out"
     run = ca.Run(series())
     if version == "1.1":
-        run = ca.Schema(
-            "ms", {"energy": ca.Variable("J", pa.float64(), "Energy")}
-        ).apply(run)
+        run = ca.Schema("ms", {"energy": ca.Variable("J", pa.float64(), "Energy")}).apply(run)
     run.write(path)
     manifest = ca.read_manifest(path)
     manifest["schema_version"] = version
@@ -241,9 +237,7 @@ def test_old_runs(version, tmp_path):
 
 def test_runnable_example(tmp_path):
     script = Path(__file__).parents[1] / "examples/multiple_histories.py"
-    output = subprocess.check_output(
-        [sys.executable, str(script)], cwd=tmp_path, text=True
-    )
+    output = subprocess.check_output([sys.executable, str(script)], cwd=tmp_path, text=True)
     assert output.splitlines() == [
         "material_history 5 [0.0, 0.35] s",
         "global_history 2 [0.0, 250.0] ms",

@@ -41,30 +41,22 @@ def _unit(label: str):
         raise UnitConversionError(f"Invalid units {label!r}") from exc
 
 
-def _convert(
-    column: pa.ChunkedArray, source: str, target: str, convert: bool
-) -> pa.ChunkedArray:
+def _convert(column: pa.ChunkedArray, source: str, target: str, convert: bool) -> pa.ChunkedArray:
     start, end = _unit(source), _unit(target)
     if not start.is_compatible_with(end):
         raise UnitConversionError(f"Incompatible units {source!r} and {target!r}")
     if start == end:
         return column
     if not convert:
-        raise UnitConversionError(
-            f"Conversion from {source} to {target} requires convert=True"
-        )
+        raise UnitConversionError(f"Conversion from {source} to {target} requires convert=True")
     try:
         values = column.cast(pa.float64()).to_numpy()
         with np.errstate(over="raise", invalid="raise"):
             result = _registry().Quantity(values, start).to(end).magnitude
     except (pa.ArrowInvalid, FloatingPointError, OverflowError) as exc:
-        raise NumericalError(
-            f"Unsafe conversion from {source!r} to {target!r}: {exc}"
-        ) from exc
+        raise NumericalError(f"Unsafe conversion from {source!r} to {target!r}: {exc}") from exc
     except (pint.PintError, ArithmeticError, ValueError) as exc:
-        raise UnitConversionError(
-            f"Cannot convert {source!r} to {target!r}: {exc}"
-        ) from exc
+        raise UnitConversionError(f"Cannot convert {source!r} to {target!r}: {exc}") from exc
     if np.any(np.isfinite(values) & ~np.isfinite(result)):
         raise NumericalError(f"Non-finite result converting {source!r} to {target!r}")
     return pa.chunked_array([pa.array(result, mask=column.is_null().to_numpy())])
@@ -112,9 +104,7 @@ class Schema:
                     raise ValidationError(f"Reserved or conflicting name {label!r}")
                 seen.add(label)
 
-    def apply(
-        self, run: Run, *, convert: bool = False, dataset: str | None = None
-    ) -> Run:
+    def apply(self, run: Run, *, convert: bool = False, dataset: str | None = None) -> Run:
         """Convert one history, preserving its name and all other histories."""
         if dataset is None:
             if len(run.datasets) != 1:
@@ -124,15 +114,9 @@ class Schema:
             dataset = run.datasets[0]
         history = run[dataset]
         if history.source_time_units is not None:
-            raise ValidationError(
-                "Apply a schema only once to preserve source provenance"
-            )
+            raise ValidationError("Apply a schema only once to preserve source provenance")
         table = history.source.to_table()
-        columns = {
-            "time": _convert(
-                table["time"], history.time_units, self.time_units, convert
-            )
-        }
+        columns = {"time": _convert(table["time"], history.time_units, self.time_units, convert)}
         for dimension in history.dimensions[1:]:
             if dimension in self.variables:
                 raise ValidationError(f"Quantity conflicts with coordinate {dimension}")
@@ -142,21 +126,15 @@ class Schema:
         for name, spec in self.variables.items():
             matches = remaining.intersection((name, *spec.aliases))
             if len(matches) != 1:
-                raise ValidationError(
-                    f"Expected one source for {name!r}, found {sorted(matches)}"
-                )
+                raise ValidationError(f"Expected one source for {name!r}, found {sorted(matches)}")
             source = matches.pop()
             remaining.remove(source)
             units = history.quantities[source].units
             values = _convert(table[source], units, spec.units, convert)
             if values.type != spec.dtype:
-                raise SchemaTypeError(
-                    f"{name} requires {spec.dtype}, got {values.type}"
-                )
+                raise SchemaTypeError(f"{name} requires {spec.dtype}, got {values.type}")
             columns[name] = values
-            fields[name] = Field(
-                spec.units, spec.description, spec.display_name, source, units
-            )
+            fields[name] = Field(spec.units, spec.description, spec.display_name, source, units)
         if remaining:
             raise ValidationError(f"Unmapped quantities {sorted(remaining)}")
         source = ds.dataset(pa.table(columns))
@@ -205,9 +183,7 @@ def read_history(source: ds.Dataset, schema: str | Path) -> Dataset | TimeSeries
         actual = _dtype(dtype)
         if info["dtype"] != actual:
             raise SchemaTypeError(f"{name} requires {info['dtype']}, got {actual}")
-        fields[name] = Field(
-            info["units"], info.get("description", ""), info.get("display_name")
-        )
+        fields[name] = Field(info["units"], info.get("description", ""), info.get("display_name"))
     dims = tuple(spec["dimensions"])
     if dims == ("time",):
         return TimeSeries(source, spec["time_units"], fields)

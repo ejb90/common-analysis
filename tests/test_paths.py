@@ -21,9 +21,7 @@ def test_separate_files_round_trip_and_replace(tmp_path):
     run.write(root, **paths)
     restored = ca.open(root, **paths)
     assert restored.metadata == run.metadata
-    assert (
-        restored.history["density"].to_arrow().equals(run.history["density"].to_arrow())
-    )
+    assert restored.history["density"].to_arrow().equals(run.history["density"].to_arrow())
     manifest = json.loads((root / "sidecars/schema.json").read_text())
     assert manifest["datasets"]["material_history"]["path"] == "../data/values.parquet"
     with pytest.raises(FileExistsError):
@@ -186,9 +184,7 @@ def test_legacy_custom_read_requires_fresh_destination(tmp_path):
     spec["schema_version"] = "1.0"
     manifest.write_text(json.dumps(spec))
     storage.pq.write_table(
-        run.history.source.to_table().replace_schema_metadata(
-            {storage.KEY: manifest.read_bytes()}
-        ),
+        run.history.source.to_table().replace_schema_metadata({storage.KEY: manifest.read_bytes()}),
         root / "samples.parquet",
     )
     restored = ca.open(root, **paths)

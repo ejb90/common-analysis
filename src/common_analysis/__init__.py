@@ -101,9 +101,7 @@ def _combine(parts: Iterable[Run | Catalogue]) -> Run:
                         raise ValidationError(f"Conflicting {dimension} ID {id!r}")
                 group[id] = entry
     catalogue = (
-        Catalogue(
-            entities={key: v.values() for key, v in groups.items()}, connections=links
-        )
+        Catalogue(entities={key: v.values() for key, v in groups.items()}, connections=links)
         if groups or links
         else None
     )
@@ -139,7 +137,5 @@ def read(
         assert readers is not None
         run = _combine(item(path) for item in readers)
     if overrides is not None:
-        run = run.with_overrides(
-            overrides, allow_property_overrides=allow_property_overrides
-        )
+        run = run.with_overrides(overrides, allow_property_overrides=allow_property_overrides)
     return run if schema is None else schema.apply(run, convert=convert)

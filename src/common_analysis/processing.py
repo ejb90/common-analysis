@@ -21,9 +21,7 @@ type Series = Quantity | TimeSeriesQuantity
 type Group = str | tuple[str, ...] | None
 
 
-def _groups(
-    q: Series, *, chronological: bool = True
-) -> Iterator[tuple[Group, pa.Table]]:
+def _groups(q: Series, *, chronological: bool = True) -> Iterator[tuple[Group, pa.Table]]:
     table = q.to_arrow()
     if isinstance(q, TimeSeriesQuantity):
         if table.num_rows:
@@ -37,9 +35,7 @@ def _groups(
     # Split wherever any coordinate changes, without concatenating string IDs.
     changes = np.zeros(table.num_rows - 1, dtype=bool)
     for dim in dims:
-        changes |= cast(
-            pa.ChunkedArray, pc.not_equal(table[dim][1:], table[dim][:-1])
-        ).to_numpy()
+        changes |= cast(pa.ChunkedArray, pc.not_equal(table[dim][1:], table[dim][:-1])).to_numpy()
     start: int = 0
     for end in [*(np.flatnonzero(changes) + 1).tolist(), table.num_rows]:
         key = tuple(cast(str, table[d].slice(start, 1).to_pylist()[0]) for d in dims)
@@ -144,10 +140,7 @@ def between(q: Series, low: float, high: float) -> pa.Table:
         low = int(low)
     if isinstance(high, np.integer):
         high = int(high)
-    if (
-        any(not isinstance(x, int) and not isfinite(x) for x in (low, high))
-        or low > high
-    ):
+    if any(not isinstance(x, int) and not isfinite(x) for x in (low, high)) or low > high:
         raise ValidationError("Expected finite ordered bounds")
     table = q.to_arrow()
     values = pc.field(q.name)
@@ -180,9 +173,7 @@ def moving_average(q: Series, window: int) -> pa.Table:
     tables = []
     for _, group in _groups(q):
         column = _rolling(group[q.name], window)
-        tables.append(
-            group.set_column(group.schema.get_field_index(q.name), q.name, column)
-        )
+        tables.append(group.set_column(group.schema.get_field_index(q.name), q.name, column))
     if tables:
         return pa.concat_tables(tables).replace_schema_metadata(None)
     table = q.to_arrow().replace_schema_metadata(None)

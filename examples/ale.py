@@ -12,9 +12,7 @@ import common_analysis as ca
 
 
 def read_mass(folder: Path) -> ca.Run:
-    options = csv.ConvertOptions(
-        column_types={"region": pa.string(), "material": pa.string()}
-    )
+    options = csv.ConvertOptions(column_types={"region": pa.string(), "material": pa.string()})
     table = csv.read_csv(folder / "mass.csv", convert_options=options)
     history = ca.read_history(ds.dataset(table), Path(__file__).with_suffix(".toml"))
     return ca.Run({"mass_history": history})
@@ -64,6 +62,4 @@ if __name__ == "__main__":
         print("Regions for air", run.regions_for("Air"))
         print("Materials at inlet", run.materials_in("Inlet"))
         print("Recorded at t=1", history.connections(time=1.0))
-        print(
-            history["mass"].sel(material="Air", region="Outlet").to_arrow().to_pylist()
-        )
+        print(history["mass"].sel(material="Air", region="Outlet").to_arrow().to_pylist())

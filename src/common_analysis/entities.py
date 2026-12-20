@@ -52,9 +52,7 @@ class Entity:
             raise ValidationError("Description must be text")
         object.__setattr__(self, "properties", _scalars(self.properties))
         if self.source_properties is not None:
-            object.__setattr__(
-                self, "source_properties", _scalars(self.source_properties)
-            )
+            object.__setattr__(self, "source_properties", _scalars(self.source_properties))
 
     @property
     def label(self) -> str:
@@ -127,13 +125,9 @@ class Catalogue:
         entries = self.entities.get(dimension, {})
         if label in entries:
             return label
-        matches = [
-            e.id for e in entries.values() if label in (e.source_name, e.display_name)
-        ]
+        matches = [e.id for e in entries.values() if label in (e.source_name, e.display_name)]
         if len(matches) > 1:
-            raise ValidationError(
-                f"Ambiguous {dimension} name {label!r}. Select by ID."
-            )
+            raise ValidationError(f"Ambiguous {dimension} name {label!r}. Select by ID.")
         return matches[0] if matches else label
 
     def complete(self, observed: Mapping[str, set[str]]) -> Catalogue:
@@ -151,9 +145,7 @@ class Catalogue:
                 )
         return result
 
-    def override(
-        self, path: str | Path, *, allow_property_overrides: bool = False
-    ) -> Catalogue:
+    def override(self, path: str | Path, *, allow_property_overrides: bool = False) -> Catalogue:
         """Apply a problem TOML file without modifying IDs or solver names."""
         with Path(path).open("rb") as stream:
             config = tomllib.load(stream)
@@ -182,9 +174,7 @@ class Catalogue:
                             "Property changes require allow_property_overrides=True"
                         )
                     updates["source_properties"] = (
-                        old.properties
-                        if old.source_properties is None
-                        else old.source_properties
+                        old.properties if old.source_properties is None else old.source_properties
                     )
                     updates["properties"] = {
                         **old.properties,
@@ -199,8 +189,7 @@ class Catalogue:
     def as_dict(self) -> dict:
         return {
             "entities": {
-                d: [e.as_dict() for e in group.values()]
-                for d, group in self.entities.items()
+                d: [e.as_dict() for e in group.values()] for d, group in self.entities.items()
             },
             "connections": [{"region": r, "material": m} for r, m in self.connections],
         }
@@ -209,12 +198,9 @@ class Catalogue:
     def from_dict(cls, data: dict) -> Catalogue:
         result = cls(
             entities={
-                d: [Entity(**item) for item in items]
-                for d, items in data["entities"].items()
+                d: [Entity(**item) for item in items] for d, items in data["entities"].items()
             },
-            connections=[
-                (pair["region"], pair["material"]) for pair in data["connections"]
-            ],
+            connections=[(pair["region"], pair["material"]) for pair in data["connections"]],
         )
         if result.as_dict() != data:
             raise ValidationError("Invalid catalogue layout")

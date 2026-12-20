@@ -48,10 +48,7 @@ def test_round_trip(tmp_path, raw):
             7799.0,
         ]
         assert density.sel(material="air", time=0.35).to_arrow().num_rows == 0
-        assert (
-            density.sel(material="air", time=0.1).to_arrow()["density"][0].as_py()
-            == 1.19
-        )
+        assert density.sel(material="air", time=0.1).to_arrow()["density"][0].as_py() == 1.19
         assert history["temperature"].dtype == pa.float32()
         assert (
             history["temperature"]
@@ -65,11 +62,7 @@ def test_round_trip(tmp_path, raw):
         )
         assert history["pressure"].dtype == pa.int32()
         assert (
-            history["pressure"]
-            .sel(material="air", time=0.1)
-            .to_arrow()["pressure"][0]
-            .as_py()
-            == 0
+            history["pressure"].sel(material="air", time=0.1).to_arrow()["pressure"][0].as_py() == 0
         )
         with pytest.raises(KeyError):
             history["unknown"]

@@ -46,16 +46,12 @@ def parse(source: Path) -> Output:
                 "description": "Material average density",
             },
             "temperature": {
-                "values": pa.array(
-                    [None, 300.0, float("nan"), 302.0, 305.0], type=pa.float32()
-                ),
+                "values": pa.array([None, 300.0, float("nan"), 302.0, 305.0], type=pa.float32()),
                 "units": "K",
                 "description": "Temperature",
             },
             "pressure": {
-                "values": pa.array(
-                    [0, 100000, 100030, 100020, 100000], type=pa.int32()
-                ),
+                "values": pa.array([0, 100000, 100030, 100020, 100000], type=pa.int32()),
                 "units": "Pa",
                 "description": "Pressure",
             },

@@ -59,11 +59,7 @@ class ReaderSchema:
                     f"Expected name, dtype, units and description for {source}"
                 )
             name = item["name"]
-            if (
-                not isinstance(name, str)
-                or not name.strip()
-                or name in ("time", "material")
-            ):
+            if not isinstance(name, str) or not name.strip() or name in ("time", "material"):
                 raise ca.ValidationError(f"Invalid name for {source}")
             if item["dtype"] not in ("int64", "float64"):
                 raise ca.SchemaTypeError(f"Unsupported dtype for {source}")
@@ -134,9 +130,7 @@ def adapt(
     for step, snapshot in raw.snapshots.items():
         if snapshot.time is None or not isfinite(snapshot.time):
             raise ca.ValidationError(f"Snapshot {step} has no finite PVTU TimeValue")
-        snapshots.append(
-            {"step": step, "time": snapshot.time, "pieces": len(snapshot.pieces)}
-        )
+        snapshots.append({"step": step, "time": snapshot.time, "pieces": len(snapshot.pieces)})
     if snapshots:
         histories["snapshot_index"] = series(snapshots, "pieces", schema)
 
@@ -148,9 +142,7 @@ def adapt(
     }
     if species_steps is not None:
         if not species_steps or len(set(species_steps)) != len(species_steps):
-            raise ca.ValidationError(
-                "Select at least one distinct snapshot step without repeats"
-            )
+            raise ca.ValidationError("Select at least one distinct snapshot step without repeats")
         missing = set(species_steps).difference(raw.snapshots)
         if missing:
             raise ca.ValidationError(f"Unknown snapshot steps: {sorted(missing)}")
@@ -217,17 +209,13 @@ th,p{color:#495e71}p{margin:6px 0 14px}aside{border-left:4px solid #bf7615;paddi
         )
         if "materials" in summary:
             detail += " · " + ", ".join(
-                f"{mid} ({run.materials[mid].label})"
-                if run.materials[mid].label != mid
-                else mid
+                f"{mid} ({run.materials[mid].label})" if run.materials[mid].label != mid else mid
                 for mid in summary["materials"]
             )
         console.print()
         console.print(name, style="bold cyan")
         console.print(detail)
-        html.append(
-            f"<section><h2>{escape(name)}</h2><p>{escape(detail)}</p><table><tr>"
-        )
+        html.append(f"<section><h2>{escape(name)}</h2><p>{escape(detail)}</p><table><tr>")
         html.extend(f"<th>{label}</th>" for label in headers)
         html.append("</tr>")
         table = Table(*headers, header_style="bold", expand=True)
@@ -243,9 +231,7 @@ th,p{color:#495e71}p{margin:6px 0 14px}aside{border-left:4px solid #bf7615;paddi
                 )
                 table.add_row(*(Text(cell) for cell in cells))
                 html.append(
-                    "<tr>"
-                    + "".join(f"<td>{escape(cell)}</td>" for cell in cells)
-                    + "</tr>"
+                    "<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in cells) + "</tr>"
                 )
         console.print(table)
         html.append("</table></section>")
@@ -264,12 +250,8 @@ def main() -> None:
         nargs="?",
         help="UCNS3D directory. Omit for synthetic data.",
     )
-    parser.add_argument(
-        "--output", type=Path, help="Fresh run directory. Default is temporary."
-    )
-    parser.add_argument(
-        "--html", type=Path, help="Save a new standalone schema preview."
-    )
+    parser.add_argument("--output", type=Path, help="Fresh run directory. Default is temporary.")
+    parser.add_argument("--html", type=Path, help="Save a new standalone schema preview.")
     parser.add_argument(
         "--schema",
         type=Path,
@@ -287,9 +269,7 @@ def main() -> None:
         nargs="+",
         help="Limit the optional species reduction to these steps.",
     )
-    parser.add_argument(
-        "--overrides", type=Path, help="Problem-specific TOML entity labels"
-    )
+    parser.add_argument("--overrides", type=Path, help="Problem-specific TOML entity labels")
     args = parser.parse_args()
     if args.steps and not args.assume_partial_density:
         parser.error("Species options require --assume-partial-density")
@@ -300,9 +280,7 @@ def main() -> None:
         parser.error(f"Schema preview already exists: {args.html}")
 
     def adapter(raw) -> ca.Run:
-        steps = (
-            (args.steps or list(raw.snapshots)) if args.assume_partial_density else None
-        )
+        steps = (args.steps or list(raw.snapshots)) if args.assume_partial_density else None
         return adapt(
             raw,
             schema=schema,
@@ -327,9 +305,7 @@ def main() -> None:
                 with args.html.open("x", encoding="utf8") as output:
                     output.write(html)
     except ModuleNotFoundError as exc:
-        parser.error(
-            f"{exc}. Put the external reader and required companion on PYTHONPATH."
-        )
+        parser.error(f"{exc}. Put the external reader and required companion on PYTHONPATH.")
     except (OSError, ValueError, TypeError, KeyError, ca.AnalysisError) as exc:
         parser.error(str(exc))
 

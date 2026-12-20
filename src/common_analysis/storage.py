@@ -66,16 +66,12 @@ def _catalogue_bytes(run: Run) -> bytes:
     return json.dumps(run.catalogue.as_dict(), indent=2).encode()
 
 
-def _manifest(
-    run: Run, root: Path, paths: Paths, metadata: bytes, version: str
-) -> dict:
+def _manifest(run: Run, root: Path, paths: Paths, metadata: bytes, version: str) -> dict:
     result = {
         "schema_version": version,
         "datasets": {
             name: _dataset_spec(run[name], _reference(root, path), version)
-            for name, path in zip(
-                run.datasets, paths[2 : 2 + len(run.datasets)], strict=True
-            )
+            for name, path in zip(run.datasets, paths[2 : 2 + len(run.datasets)], strict=True)
         },
     }
     if version == VERSION:
@@ -175,15 +171,11 @@ def _paths(
     return paths
 
 
-def _stage(
-    run: Run, root: Path, targets: Paths, staged: Paths, *, replacing: bool
-) -> None:
+def _stage(run: Run, root: Path, targets: Paths, staged: Paths, *, replacing: bool) -> None:
     metadata = json.dumps(dict(run.metadata), indent=2).encode()
     if run._store_catalogue:
         staged[-1].write_bytes(_catalogue_bytes(run))
-    manifest = _manifest(
-        run, root, targets, metadata, VERSION if run._store_catalogue else "1.3"
-    )
+    manifest = _manifest(run, root, targets, metadata, VERSION if run._store_catalogue else "1.3")
     encoded = json.dumps(manifest, indent=2).encode()
     staged[0].write_bytes(encoded)
     staged[1].write_bytes(metadata)
@@ -234,15 +226,11 @@ def _write_files(
     originals = []
     if any(present):
         if not force or not all(present):
-            raise FileExistsError(
-                "Refusing to overwrite existing or incomplete run files"
-            )
+            raise FileExistsError("Refusing to overwrite existing or incomplete run files")
         originals = [_identity(p) for p in targets]
         manifest = _read_manifest(targets[0])
         if manifest["schema_version"] not in BOUND:
-            raise StorageError(
-                "Cannot replace unbound legacy files. Write to fresh paths first."
-            )
+            raise StorageError("Cannot replace unbound legacy files. Write to fresh paths first.")
         if set(manifest["datasets"]) != set(run.datasets):
             raise StorageError("Custom replacement must keep the same dataset names")
         if (manifest["schema_version"] == VERSION) != run._store_catalogue:
@@ -284,17 +272,13 @@ def _write_files(
         try:
             for target, source in reversed(installed):
                 if not target.samefile(source):
-                    raise FileExistsError(
-                        f"Destination changed during rollback: {target}"
-                    )
+                    raise FileExistsError(f"Destination changed during rollback: {target}")
                 target.unlink()
             for i in reversed(moved):
                 os.link(backups[i], targets[i])
         except OSError as rollback_error:
             keep_backups = True
-            raise OSError(
-                f"Restore failed; backups retained in {staging}"
-            ) from rollback_error
+            raise OSError(f"Restore failed; backups retained in {staging}") from rollback_error
         raise
     finally:
         if not keep_backups:
@@ -312,9 +296,7 @@ def write(
     entities_path: str | Path | None = None,
     data_path: DataPath | None = None,
 ) -> None:
-    if any(
-        p is not None for p in (manifest_path, metadata_path, data_path, entities_path)
-    ):
+    if any(p is not None for p in (manifest_path, metadata_path, data_path, entities_path)):
         return _write_files(
             run,
             path,
@@ -348,9 +330,7 @@ def write(
 
 def _regular(path: Path) -> None:
     if not stat.S_ISREG(path.lstat().st_mode):
-        raise StorageError(
-            f"Expected a regular file, not a directory or symlink: {path}"
-        )
+        raise StorageError(f"Expected a regular file, not a directory or symlink: {path}")
 
 
 def _json(data: bytes, path: Path) -> dict:
@@ -367,9 +347,7 @@ def _read_manifest(manifest_file: Path) -> dict:
     _regular(manifest_file)
     manifest = _json(manifest_file.read_bytes(), manifest_file)
     if manifest.get("schema_version") not in (*BOUND, "1.1", "1.0"):
-        raise StorageError(
-            f"Unsupported schema version. Expected 1.0 through {VERSION}"
-        )
+        raise StorageError(f"Unsupported schema version. Expected 1.0 through {VERSION}")
     datasets = manifest.get("datasets")
     if not isinstance(datasets, dict) or not all(
         isinstance(spec, dict) for spec in datasets.values()
@@ -449,9 +427,7 @@ def _read_history(name: str, data_file: Path, manifest: dict) -> History:
         if dims == list(DIMENSIONS) or (
             manifest["schema_version"] == VERSION and isinstance(dims, list)
         ):
-            return Dataset(
-                source, units, fields, time.get("source_units"), dimensions=tuple(dims)
-            )
+            return Dataset(source, units, fields, time.get("source_units"), dimensions=tuple(dims))
         raise StorageError(f"Unsupported dimensions for {name!r}")
     except StorageError:
         raise
@@ -465,10 +441,7 @@ def _load(root: Path, targets: Paths, files: Paths, manifest: dict) -> Run:
     _regular(files[1])
     metadata = files[1].read_bytes()
     version = manifest["schema_version"]
-    if (
-        version in BOUND
-        and manifest.get("metadata_sha256") != hashlib.sha256(metadata).hexdigest()
-    ):
+    if version in BOUND and manifest.get("metadata_sha256") != hashlib.sha256(metadata).hexdigest():
         raise StorageError(f"Metadata digest mismatch for {files[1]}")
     histories = {
         name: _read_history(name, file, manifest)

@@ -54,9 +54,7 @@ def adapt_csv(rows: list[dict[str, str]]) -> common_analysis.Run:
         {
             "time": pa.array([float(row["time"]) for row in rows], type=pa.float64()),
             "material": pa.array([row["material"] for row in rows], type=pa.string()),
-            "density": pa.array(
-                [float(row["density"]) for row in rows], type=pa.float64()
-            ),
+            "density": pa.array([float(row["density"]) for row in rows], type=pa.float64()),
         }
     )
     history = common_analysis.Dataset(

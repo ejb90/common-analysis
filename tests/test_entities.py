@@ -28,9 +28,10 @@ def test_sparse_connectivity(run):
     assert h.connections(time=1) == (("10", "1"), ("20", "1"))
     assert h.connections(time=5) == ()
     assert h.connections(time=slice(0, 1)) == h.connections() == run.connections
-    assert h["mass"].sel(region="Outlet", material="Air").to_arrow()[
-        "mass"
-    ].to_pylist() == [0.0, 1.0]
+    assert h["mass"].sel(region="Outlet", material="Air").to_arrow()["mass"].to_pylist() == [
+        0.0,
+        1.0,
+    ]
     assert h["mass"].sel(region="10", material="2", time=1).to_arrow().num_rows == 0
     assert h["mass"].sel(region="20", material="2").to_arrow().num_rows == 0
     assert ca.reduce_time(h["mass"], "mean") == {
@@ -68,9 +69,7 @@ def test_storage(run, tmp_path, custom):
     run.write(out, force=True, **paths)
     manifest = ca.read_manifest(out)
     assert manifest["schema_version"] == "1.4"
-    assert manifest["datasets"]["mass_history"]["coordinates"]["region"] == {
-        "dtype": "string"
-    }
+    assert manifest["datasets"]["mass_history"]["coordinates"]["region"] == {"dtype": "string"}
     restored = ca.open(out, **paths)
     assert restored.catalogue == run.catalogue
     assert restored.history["mass"].sel(material="Air").times == (0.0, 1.0)
@@ -92,11 +91,7 @@ def test_properties(run, tmp_path):
     changed.write(tmp_path / "out")
     entity = ca.open(tmp_path / "out").materials["1"]
     assert entity.properties["density_kg_m3"] == 1.25
-    assert (
-        entity.source_properties
-        == run.materials["1"].properties
-        == {"density_kg_m3": 1.2}
-    )
+    assert entity.source_properties == run.materials["1"].properties == {"density_kg_m3": 1.2}
     with pytest.raises(TypeError):
         entity.properties["density_kg_m3"] = 1
 
@@ -169,13 +164,9 @@ def test_probe(tmp_path):
     fields = {"v": ca.Field("V")}
     dims = ("time", "probe")
     h = ca.Dataset(ds.dataset(t), "s", fields, dimensions=dims)
-    run = ca.Run(
-        h, catalogue=ca.Catalogue(entities={"probe": [ca.Entity("p", "Left")]})
-    )
+    run = ca.Run(h, catalogue=ca.Catalogue(entities={"probe": [ca.Entity("p", "Left")]}))
     run.write(tmp_path / "out")
-    assert ca.open(tmp_path / "out")["probe_history"]["v"].sel(probe="Left").times == (
-        0.0,
-    )
+    assert ca.open(tmp_path / "out")["probe_history"]["v"].sel(probe="Left").times == (0.0,)
     with pytest.raises(ca.ValidationError, match="Connections require"):
         h.connections()
     with pytest.raises(ca.ValidationError, match="Duplicate"):
