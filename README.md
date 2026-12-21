@@ -4,7 +4,7 @@
 
 # common-analysis
 
-[![Checks](https://github.com/ejb90/common-analysis/actions/workflows/test.yml/badge.svg)](https://github.com/ejb90/common-analysis/actions/workflows/test.yml)
+[![Tests and coverage](https://github.com/ejb90/common-analysis/actions/workflows/test.yml/badge.svg)](https://github.com/ejb90/common-analysis/actions/workflows/test.yml)
 [![Documentation](https://github.com/ejb90/common-analysis/actions/workflows/pages.yml/badge.svg)](https://ejb90.github.io/common-analysis/)
 [![License](https://img.shields.io/github/license/ejb90/common-analysis)](LICENSE.md)
 

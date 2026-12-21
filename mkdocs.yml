@@ -60,7 +60,7 @@ nav:
       - UCNS3D adapter contract: guides/ucns3d.md
       - Development: guides/development.md
   - API reference: reference/index.md
-  - Contributing: https://ejb90.github.io/common-tools/contributing/
+  - Contributing: contributing.md
 
 plugins:
   - search

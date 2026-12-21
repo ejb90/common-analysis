@@ -46,7 +46,15 @@ jobs:
       - name: Install test dependencies
         run: uv sync --locked --python ${{ matrix.python-version }} --extra plot
       - name: Test with pytest
-        run: uv run --python ${{ matrix.python-version }} --extra plot pytest --cov --junitxml=junit.xml -o junit_family=legacy
+        run: uv run --python ${{ matrix.python-version }} --extra plot pytest --cov --cov-report=xml --junitxml=junit.xml -o junit_family=legacy
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-py${{ matrix.python-version }}
+          path: coverage.xml
+          if-no-files-found: error
+
       - name: Upload test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
